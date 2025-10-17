@@ -1,0 +1,39 @@
+"use server";
+
+import { z } from "zod";
+import { revalidatePath } from "next/cache";
+import { updateStockCounts } from "@/lib/firebase/firestore";
+import { auth } from "@/lib/firebase/config";
+
+const stockUpdateSchema = z.array(z.object({
+  itemId: z.string(),
+  itemName: z.string(),
+  newQuantity: z.coerce.number().min(0),
+  previousQuantity: z.coerce.number(),
+}));
+
+export async function performStockAudit(values: z.infer<typeof stockUpdateSchema>) {
+  const user = auth.currentUser;
+  if (!user) return { error: "You must be logged in." };
+
+  const validatedFields = stockUpdateSchema.safeParse(values);
+  if (!validatedFields.success) {
+    return { error: "Invalid data provided." };
+  }
+  
+  const changedItems = validatedFields.data.filter(item => item.newQuantity !== item.previousQuantity);
+
+  if (changedItems.length === 0) {
+      return { success: "No changes detected, nothing to update." };
+  }
+
+  try {
+    await updateStockCounts(user.uid, changedItems);
+    revalidatePath("/stock-count");
+    revalidatePath("/inventory");
+    revalidatePath("/dashboard");
+    return { success: "Stock count updated successfully." };
+  } catch (error) {
+    return { error: "Failed to update stock count." };
+  }
+}

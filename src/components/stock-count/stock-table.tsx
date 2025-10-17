@@ -1,0 +1,119 @@
+"use client";
+
+import React, { useTransition } from "react";
+import { useForm, useFieldArray } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import * as z from "zod";
+import { performStockAudit } from "@/actions/stock";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Form, FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
+import { useToast } from "@/hooks/use-toast";
+import type { InventoryItem } from "@/lib/types";
+import { Loader2 } from "lucide-react";
+
+const formSchema = z.object({
+  items: z.array(
+    z.object({
+      itemId: z.string(),
+      itemName: z.string(),
+      newQuantity: z.coerce.number().min(0, "Must be 0 or more"),
+      previousQuantity: z.number(),
+    })
+  ),
+});
+
+type StockTableProps = {
+  initialItems: InventoryItem[];
+};
+
+export function StockTable({ initialItems }: StockTableProps) {
+  const [isPending, startTransition] = useTransition();
+  const { toast } = useToast();
+
+  const form = useForm<z.infer<typeof formSchema>>({
+    resolver: zodResolver(formSchema),
+    defaultValues: {
+      items: initialItems.map((item) => ({
+        itemId: item.id,
+        itemName: item.name,
+        newQuantity: item.quantity,
+        previousQuantity: item.quantity,
+      })),
+    },
+  });
+
+  const { fields } = useFieldArray({
+    control: form.control,
+    name: "items",
+  });
+
+  const onSubmit = (values: z.infer<typeof formSchema>) => {
+    startTransition(async () => {
+      const result = await performStockAudit(values.items);
+      if (result.error) {
+        toast({ title: "Error", description: result.error, variant: "destructive" });
+      } else {
+        toast({ title: "Success", description: result.success });
+        // Reset form with new 'previousQuantity' values
+        form.reset({
+            items: values.items.map(item => ({...item, previousQuantity: item.newQuantity}))
+        });
+      }
+    });
+  };
+
+  return (
+    <Form {...form}>
+      <form onSubmit={form.handleSubmit(onSubmit)}>
+        <div className="rounded-md border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Item Name</TableHead>
+                <TableHead className="w-40 text-center">Current Quantity</TableHead>
+                <TableHead className="w-48 text-center">New Count</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {fields.map((field, index) => (
+                <TableRow key={field.id}>
+                  <TableCell className="font-medium">{initialItems[index].name}</TableCell>
+                  <TableCell className="text-center">{field.previousQuantity}</TableCell>
+                  <TableCell>
+                    <FormField
+                      control={form.control}
+                      name={`items.${index}.newQuantity`}
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormControl>
+                            <Input type="number" className="text-center" {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+        <div className="mt-6 flex justify-end">
+          <Button type="submit" disabled={isPending} className="bg-accent hover:bg-accent/90">
+            {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Update Stock Counts
+          </Button>
+        </div>
+      </form>
+    </Form>
+  );
+}
