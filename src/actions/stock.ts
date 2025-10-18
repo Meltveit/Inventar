@@ -3,39 +3,8 @@
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { updateStockCounts } from '@/lib/firebase/firestore';
-import { cert, getApp, getApps, initializeApp } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
+import { adminDb } from '@/lib/firebase/admin';
 
-function initializeFirebaseAdmin() {
-  const serviceAccountString = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
-  if (getApps().length) {
-    const app = getApp();
-    return { firestore: getFirestore(app) };
-  }
-
-  if (!serviceAccountString) {
-    console.warn(
-      'FIREBASE_SERVICE_ACCOUNT_KEY is not set. Server-side Firebase actions will not work.'
-    );
-    return { firestore: undefined };
-  }
-
-  try {
-    const serviceAccount = JSON.parse(serviceAccountString);
-    const app = initializeApp({
-      credential: cert(serviceAccount),
-      databaseURL: process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL,
-      storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
-    });
-    return { firestore: getFirestore(app) };
-  } catch (e) {
-    console.error(
-      "Failed to parse FIREBASE_SERVICE_ACCOUNT_KEY. Make sure it's a valid JSON string.",
-      e
-    );
-    throw new Error('Firebase Admin SDK initialization failed.');
-  }
-}
 
 const stockUpdateSchema = z.array(
   z.object({
@@ -67,9 +36,7 @@ export async function performStockAudit(
   }
 
   try {
-    const { firestore } = initializeFirebaseAdmin();
-    if (!firestore) throw new Error('Firestore not initialized');
-    await updateStockCounts(firestore, userId, changedItems);
+    await updateStockCounts(adminDb, userId, changedItems);
     revalidatePath('/stock-count');
     revalidatePath('/inventory');
     revalidatePath('/dashboard');

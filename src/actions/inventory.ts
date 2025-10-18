@@ -7,39 +7,8 @@ import {
   updateInventoryItem,
   deleteInventoryItem,
 } from '@/lib/firebase/firestore';
-import { cert, getApp, getApps, initializeApp } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
+import { adminDb } from '@/lib/firebase/admin';
 
-function initializeFirebaseAdmin() {
-  const serviceAccountString = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
-  if (getApps().length) {
-    const app = getApp();
-    return { firestore: getFirestore(app) };
-  }
-
-  if (!serviceAccountString) {
-    console.warn(
-      'FIREBASE_SERVICE_ACCOUNT_KEY is not set. Server-side Firebase actions will not work.'
-    );
-    return { firestore: undefined };
-  }
-
-  try {
-    const serviceAccount = JSON.parse(serviceAccountString);
-    const app = initializeApp({
-      credential: cert(serviceAccount),
-      databaseURL: process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL,
-      storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
-    });
-    return { firestore: getFirestore(app) };
-  } catch (e) {
-    console.error(
-      "Failed to parse FIREBASE_SERVICE_ACCOUNT_KEY. Make sure it's a valid JSON string.",
-      e
-    );
-    throw new Error('Firebase Admin SDK initialization failed.');
-  }
-}
 
 const itemSchema = z.object({
   name: z.string().min(1, 'Name is required'),
@@ -60,9 +29,7 @@ export async function createItem(
   }
 
   try {
-    const { firestore } = initializeFirebaseAdmin();
-    if (!firestore) throw new Error('Firestore not initialized');
-    await addInventoryItem(firestore, userId, {
+    await addInventoryItem(adminDb, userId, {
       ...validatedFields.data,
       expirationDate: new Date(validatedFields.data.expirationDate),
     });
@@ -88,9 +55,7 @@ export async function updateItem(
   }
 
   try {
-    const { firestore } = initializeFirebaseAdmin();
-    if (!firestore) throw new Error('Firestore not initialized');
-    await updateInventoryItem(firestore, userId, itemId, {
+    await updateInventoryItem(adminDb, userId, itemId, {
       ...validatedFields.data,
       expirationDate: new Date(validatedFields.data.expirationDate),
     });
@@ -107,9 +72,7 @@ export async function deleteItem(userId: string, itemId: string) {
   if (!userId) return { error: 'You must be logged in to delete an item.' };
 
   try {
-    const { firestore } = initializeFirebaseAdmin();
-    if (!firestore) throw new Error('Firestore not initialized');
-    await deleteInventoryItem(firestore, userId, itemId);
+    await deleteInventoryItem(adminDb, userId, itemId);
     revalidatePath('/inventory');
     revalidatePath('/dashboard');
     return { success: 'Item deleted successfully.' };
