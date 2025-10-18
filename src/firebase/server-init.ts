@@ -10,8 +10,8 @@ const serviceAccountString = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
 export function initializeFirebaseAdmin() {
   if (getApps().length) {
     return {
-      auth: () => getApp().auth(),
-      firestore: () => getApp().firestore(),
+      auth: getApp().auth,
+      firestore: getApp().firestore,
     };
   }
 
@@ -42,7 +42,7 @@ export function initializeFirebaseAdmin() {
 
 
   return {
-    auth: () => getApp().auth(),
-    firestore: () => getApp().firestore(),
+    auth: getApp().auth,
+    firestore: getApp().firestore,
   };
 }
