@@ -1,0 +1,193 @@
+{
+  "entities": {
+    "UserProfile": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "UserProfile",
+      "type": "object",
+      "description": "Represents a user profile in the StockPilot application.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the UserProfile entity."
+        },
+        "email": {
+          "type": "string",
+          "description": "Email address of the user.",
+          "format": "email"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name of the user."
+        },
+        "registrationDate": {
+          "type": "string",
+          "description": "Date and time when the user registered.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "email",
+        "displayName",
+        "registrationDate"
+      ]
+    },
+    "InventoryItem": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "InventoryItem",
+      "type": "object",
+      "description": "Represents an inventory item in the StockPilot application.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the InventoryItem entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to UserProfile. (Relationship: UserProfile 1:N InventoryItem)"
+        },
+        "name": {
+          "type": "string",
+          "description": "Name of the inventory item."
+        },
+        "quantity": {
+          "type": "number",
+          "description": "Quantity of the inventory item."
+        },
+        "expirationDate": {
+          "type": "string",
+          "description": "Expiration date of the inventory item.",
+          "format": "date-time"
+        },
+        "category": {
+          "type": "string",
+          "description": "Category of the inventory item."
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "name",
+        "quantity",
+        "expirationDate",
+        "category"
+      ]
+    },
+    "StockCountLog": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "StockCountLog",
+      "type": "object",
+      "description": "Represents a log entry for stock count changes.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the StockCountLog entity."
+        },
+        "inventoryItemId": {
+          "type": "string",
+          "description": "Reference to InventoryItem. (Relationship: InventoryItem 1:N StockCountLog)"
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to UserProfile. (Relationship: UserProfile 1:N StockCountLog)"
+        },
+        "countDate": {
+          "type": "string",
+          "description": "Date and time when the stock count was performed.",
+          "format": "date-time"
+        },
+        "oldQuantity": {
+          "type": "number",
+          "description": "The quantity before the stock count."
+        },
+        "newQuantity": {
+          "type": "number",
+          "description": "The quantity after the stock count."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional notes about the stock count."
+        }
+      },
+      "required": [
+        "id",
+        "inventoryItemId",
+        "userId",
+        "countDate",
+        "oldQuantity",
+        "newQuantity"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "UserProfile",
+          "schema": {
+            "$ref": "#/backend/entities/UserProfile"
+          },
+          "description": "Stores user profile information.  Path-based ownership ensures only the user can access their own profile.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique ID of the user."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/inventory/{inventoryItemId}",
+        "definition": {
+          "entityName": "InventoryItem",
+          "schema": {
+            "$ref": "#/backend/entities/InventoryItem"
+          },
+          "description": "Stores inventory items associated with a specific user. Path-based ownership ensures only the user can access their own inventory items.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique ID of the user."
+            },
+            {
+              "name": "inventoryItemId",
+              "description": "The unique ID of the inventory item."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/inventory/{inventoryItemId}/stockCountLogs/{stockCountLogId}",
+        "definition": {
+          "entityName": "StockCountLog",
+          "schema": {
+            "$ref": "#/backend/entities/StockCountLog"
+          },
+          "description": "Stores stock count logs for a specific inventory item. Path-based ownership ensures only the owning user can access these logs.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique ID of the user."
+            },
+            {
+              "name": "inventoryItemId",
+              "description": "The unique ID of the inventory item."
+            },
+            {
+              "name": "stockCountLogId",
+              "description": "The unique ID of the stock count log."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The Firestore structure is designed to ensure data isolation between users and efficient querying of user-specific data. Each user has their own dedicated space for their profile and inventory items, facilitating straightforward security rules based on path ownership. The StockCountLogs are stored as a subcollection of InventoryItems to represent the one-to-many relationship and allow easy querying and management of logs related to a specific inventory item.\n\nAuthorization Independence: Achieved through path-based ownership. Each user's data (profile and inventory) is stored under a path derived from their UID, eliminating the need for `get()` calls in security rules to verify ownership. For example, the rules can directly check if `request.auth.uid == userId` in `/users/{userId}` or `/users/{userId}/inventory/{inventoryItemId}`.\n\nQAPs (Queryability and Privacy):\n*   List Operations: Secure list operations are supported because each user's data is isolated under their UID path. Listing inventory items under `/users/{userId}/inventory` only returns items owned by that user.\n*   Data Privacy: Data privacy is ensured by the path-based ownership, as security rules can restrict access to each user's data to only the authenticated user with matching UID."
+  }
+}
