@@ -1,4 +1,4 @@
-import { getInventoryItems } from "@/lib/firebase/firestore";
+import { getInventoryItems } from "@/lib/firebase/firestore-client";
 import {
   Table,
   TableBody,
@@ -9,9 +9,10 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { format, differenceInDays } from "date-fns";
+import type { InventoryItem } from "@/lib/types";
 
 export async function ExpiringItems({ userId }: { userId: string }) {
-  const allItems = await getInventoryItems(userId);
+  const allItems: InventoryItem[] = await getInventoryItems(userId);
   const now = new Date();
 
   const expiringSoon = allItems

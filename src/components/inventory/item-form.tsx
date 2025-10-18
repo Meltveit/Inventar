@@ -88,7 +88,7 @@ export function ItemForm({ isOpen, setIsOpen, item, onFormSuccess }: ItemFormPro
         return;
     }
     startTransition(async () => {
-      const action = isEditMode ? updateItem(user.uid, item.id, values) : createItem(user.uid, values);
+      const action = isEditMode && item ? updateItem(user.uid, item.id, values) : createItem(user.uid, values);
       const result = await action;
 
       if (result.error) {

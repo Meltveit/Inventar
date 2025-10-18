@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { generateExpirationNotifications } from "@/ai/flows/generate-expiration-notifications";
-import { getItemsForNotification } from "@/lib/firebase/firestore";
+import { getItemsForNotification } from "@/lib/firebase/firestore-client";
 import { useUser } from '@/firebase';
 import { Button } from "@/components/ui/button";
 import {

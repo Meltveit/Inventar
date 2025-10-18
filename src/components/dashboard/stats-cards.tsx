@@ -1,5 +1,4 @@
-
-import { getDashboardStats } from "@/lib/firebase/firestore";
+import { getDashboardStats } from "@/lib/firebase/firestore-client";
 import {
   Card,
   CardContent,

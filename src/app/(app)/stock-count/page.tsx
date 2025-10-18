@@ -3,7 +3,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useUser } from '@/firebase';
-import { getInventoryItems } from "@/lib/firebase/firestore";
+import { getInventoryItems } from "@/lib/firebase/firestore-client";
 import { StockTable } from "@/components/stock-count/stock-table";
 import type { InventoryItem } from '@/lib/types';
 import { Loader2 } from 'lucide-react';
