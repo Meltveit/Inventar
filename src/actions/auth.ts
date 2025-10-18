@@ -32,14 +32,17 @@ export async function signUpWithEmail(values: z.infer<typeof signUpSchema>) {
 
     return { success: "User created successfully" };
   } catch (error: any) {
+    console.error("Sign up error:", error);
     // Handle specific Firebase errors
     switch (error.code) {
       case 'auth/email-already-in-use':
         return { error: 'This email address is already in use.' };
       case 'auth/weak-password':
         return { error: 'The password is too weak.' };
+      case 'auth/invalid-email':
+        return { error: 'The email address is not valid.' };
       default:
-        return { error: 'An unexpected error occurred during sign up.' };
+        return { error: error.message || 'An unexpected error occurred during sign up.' };
     }
   }
 }
@@ -62,13 +65,16 @@ export async function signInWithEmail(values: z.infer<typeof signInSchema>) {
         await signInWithEmailAndPassword(auth, email, password);
         return { success: "Signed in successfully" };
     } catch (error: any) {
+        console.error("Sign in error:", error);
          switch (error.code) {
             case 'auth/user-not-found':
             case 'auth/wrong-password':
             case 'auth/invalid-credential':
                  return { error: 'Invalid email or password.' };
+            case 'auth/invalid-email':
+                return { error: 'Please enter a valid email address.'};
             default:
-                return { error: 'An unexpected error occurred.' };
+                return { error: error.message || 'An unexpected error occurred during sign in.' };
         }
     }
 }
