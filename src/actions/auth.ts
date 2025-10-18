@@ -2,7 +2,9 @@
 
 import { FieldValue } from 'firebase-admin/firestore';
 import { z } from 'zod';
-import { adminAuth, adminDb } from '@/lib/firebase/admin';
+import { getAuth } from 'firebase-admin/auth';
+import { getFirestore } from 'firebase-admin/firestore';
+import '@/lib/firebase/admin'; // Ensures admin app is initialized
 
 const signUpSchema = z.object({
   email: z.string().email(),
@@ -25,6 +27,9 @@ export async function signUpWithEmail(values: z.infer<typeof signUpSchema>) {
               'Server configuration error. Please ensure FIREBASE_SERVICE_ACCOUNT_KEY is set correctly.',
           };
     }
+    
+    const adminAuth = getAuth();
+    const adminDb = getFirestore();
 
     const userRecord = await adminAuth.createUser({
       email,

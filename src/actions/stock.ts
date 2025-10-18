@@ -3,7 +3,8 @@
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { updateStockCounts } from '@/lib/firebase/firestore';
-import { adminDb } from '@/lib/firebase/admin';
+import { getFirestore } from 'firebase-admin/firestore';
+import '@/lib/firebase/admin'; // Ensures admin app is initialized
 
 
 const stockUpdateSchema = z.array(
@@ -36,6 +37,7 @@ export async function performStockAudit(
   }
 
   try {
+    const adminDb = getFirestore();
     await updateStockCounts(adminDb, userId, changedItems);
     revalidatePath('/stock-count');
     revalidatePath('/inventory');
