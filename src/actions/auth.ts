@@ -5,7 +5,9 @@ import { initializeFirebaseAdmin } from "@/firebase/server-init";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 
-const { auth, firestore: db } = initializeFirebaseAdmin();
+const { auth: adminAuth, firestore: db } = initializeFirebaseAdmin();
+const auth = adminAuth();
+
 
 const signUpSchema = z.object({
   email: z.string().email(),
