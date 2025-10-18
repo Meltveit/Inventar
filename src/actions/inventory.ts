@@ -7,7 +7,8 @@ import {
   updateInventoryItem,
   deleteInventoryItem,
 } from "@/lib/firebase/firestore";
-import { auth } from "@/lib/firebase/config";
+import { initializeFirebase } from "@/firebase";
+import { getAuth } from "firebase/auth";
 
 const itemSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -16,9 +17,8 @@ const itemSchema = z.object({
   expirationDate: z.string().min(1, "Expiration date is required"),
 });
 
-export async function createItem(values: z.infer<typeof itemSchema>) {
-  const user = auth.currentUser;
-  if (!user) return { error: "You must be logged in to add an item." };
+export async function createItem(userId: string, values: z.infer<typeof itemSchema>) {
+  if (!userId) return { error: "You must be logged in to add an item." };
 
   const validatedFields = itemSchema.safeParse(values);
   if (!validatedFields.success) {
@@ -26,7 +26,7 @@ export async function createItem(values: z.infer<typeof itemSchema>) {
   }
 
   try {
-    await addInventoryItem(user.uid, {
+    await addInventoryItem(userId, {
         ...validatedFields.data,
         expirationDate: new Date(validatedFields.data.expirationDate)
     });
@@ -39,9 +39,8 @@ export async function createItem(values: z.infer<typeof itemSchema>) {
   }
 }
 
-export async function updateItem(itemId: string, values: z.infer<typeof itemSchema>) {
-    const user = auth.currentUser;
-    if (!user) return { error: "You must be logged in to update an item." };
+export async function updateItem(userId: string, itemId: string, values: z.infer<typeof itemSchema>) {
+    if (!userId) return { error: "You must be logged in to update an item." };
   
     const validatedFields = itemSchema.safeParse(values);
     if (!validatedFields.success) {
@@ -49,7 +48,7 @@ export async function updateItem(itemId: string, values: z.infer<typeof itemSche
     }
   
     try {
-      await updateInventoryItem(user.uid, itemId, {
+      await updateInventoryItem(userId, itemId, {
         ...validatedFields.data,
         expirationDate: new Date(validatedFields.data.expirationDate)
       });
@@ -62,12 +61,11 @@ export async function updateItem(itemId: string, values: z.infer<typeof itemSche
     }
 }
 
-export async function deleteItem(itemId: string) {
-    const user = auth.currentUser;
-    if (!user) return { error: "You must be logged in to delete an item." };
+export async function deleteItem(userId: string, itemId: string) {
+    if (!userId) return { error: "You must be logged in to delete an item." };
 
     try {
-        await deleteInventoryItem(user.uid, itemId);
+        await deleteInventoryItem(userId, itemId);
         revalidatePath("/inventory");
         revalidatePath("/dashboard");
         return { success: "Item deleted successfully." };

@@ -2,14 +2,14 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
-import { useAuth } from '@/hooks/use-auth';
+import { useUser } from '@/firebase';
 import { getInventoryItems } from "@/lib/firebase/firestore";
 import { StockTable } from "@/components/stock-count/stock-table";
 import type { InventoryItem } from '@/lib/types';
 import { Loader2 } from 'lucide-react';
 
 export default function StockCountPage() {
-    const { user } = useAuth();
+    const { user, isUserLoading } = useUser();
     const [items, setItems] = useState<InventoryItem[]>([]);
     const [isLoading, setIsLoading] = useState(true);
 
@@ -20,13 +20,12 @@ export default function StockCountPage() {
                 const fetchedItems = await getInventoryItems(user.uid);
                 setItems(fetchedItems);
                 setIsLoading(false);
-            } else if (user === null) {
-                // User is loaded but is null (not logged in)
+            } else if (!isUserLoading && !user) {
                 setIsLoading(false);
             }
         };
         fetchItems();
-    }, [user]);
+    }, [user, isUserLoading]);
 
     return (
         <div className="flex flex-col gap-8">
@@ -34,7 +33,7 @@ export default function StockCountPage() {
                 <h1 className="text-3xl font-bold font-headline">Stock Count</h1>
                 <p className="text-muted-foreground">Audit your inventory and update quantities.</p>
             </div>
-            {isLoading ? (
+            {isLoading || isUserLoading ? (
                 <div className="flex items-center justify-center rounded-lg border border-dashed h-96">
                      <Loader2 className="h-8 w-8 animate-spin text-primary" />
                 </div>

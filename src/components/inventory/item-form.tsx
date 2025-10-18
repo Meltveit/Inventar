@@ -30,6 +30,7 @@ import { useToast } from "@/hooks/use-toast";
 import type { InventoryItem } from "@/lib/types";
 import { createItem, updateItem } from "@/actions/inventory";
 import { Loader2 } from "lucide-react";
+import { useUser } from "@/firebase";
 
 const formSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -46,6 +47,7 @@ type ItemFormProps = {
 };
 
 export function ItemForm({ isOpen, setIsOpen, item, onFormSuccess }: ItemFormProps) {
+  const { user } = useUser();
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
   const isEditMode = !!item;
@@ -81,8 +83,12 @@ export function ItemForm({ isOpen, setIsOpen, item, onFormSuccess }: ItemFormPro
   }, [isOpen, isEditMode, item, form]);
 
   const onSubmit = (values: z.infer<typeof formSchema>) => {
+    if (!user) {
+        toast({ title: "Error", description: "You must be logged in.", variant: "destructive" });
+        return;
+    }
     startTransition(async () => {
-      const action = isEditMode ? updateItem(item.id, values) : createItem(values);
+      const action = isEditMode ? updateItem(user.uid, item.id, values) : createItem(user.uid, values);
       const result = await action;
 
       if (result.error) {

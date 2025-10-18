@@ -3,7 +3,6 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { updateStockCounts } from "@/lib/firebase/firestore";
-import { auth } from "@/lib/firebase/config";
 
 const stockUpdateSchema = z.array(z.object({
   itemId: z.string(),
@@ -12,9 +11,8 @@ const stockUpdateSchema = z.array(z.object({
   previousQuantity: z.coerce.number(),
 }));
 
-export async function performStockAudit(values: z.infer<typeof stockUpdateSchema>) {
-  const user = auth.currentUser;
-  if (!user) return { error: "You must be logged in to perform a stock audit." };
+export async function performStockAudit(userId: string, values: z.infer<typeof stockUpdateSchema>) {
+  if (!userId) return { error: "You must be logged in to perform a stock audit." };
 
   const validatedFields = stockUpdateSchema.safeParse(values);
   if (!validatedFields.success) {
@@ -28,7 +26,7 @@ export async function performStockAudit(values: z.infer<typeof stockUpdateSchema
   }
 
   try {
-    await updateStockCounts(user.uid, changedItems);
+    await updateStockCounts(userId, changedItems);
     revalidatePath("/stock-count");
     revalidatePath("/inventory");
     revalidatePath("/dashboard");

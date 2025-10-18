@@ -20,11 +20,11 @@ import { useToast } from "@/hooks/use-toast";
 import type { InventoryItem } from "@/lib/types";
 import { deleteItem } from "@/actions/inventory";
 import { PlusCircle, Loader2 } from "lucide-react";
-import { useAuth } from "@/hooks/use-auth";
+import { useUser } from '@/firebase';
 import { getInventoryItems } from "@/lib/firebase/firestore";
 
 export default function InventoryPage() {
-    const { user, loading: authLoading } = useAuth();
+    const { user, isUserLoading } = useUser();
     const { toast } = useToast();
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [isAlertOpen, setIsAlertOpen] = useState(false);
@@ -54,16 +54,15 @@ export default function InventoryPage() {
     }, [user, toast]);
 
     useEffect(() => {
-        if (!authLoading) {
+        if (!isUserLoading) {
             if (user) {
                 fetchItems();
             } else {
-                // Not logged in, no items to show
                 setItems([]);
                 setIsLoading(false);
             }
         }
-    }, [user, authLoading, fetchItems]);
+    }, [user, isUserLoading, fetchItems]);
 
 
     const handleEdit = useCallback((item: InventoryItem) => {
@@ -94,7 +93,7 @@ export default function InventoryPage() {
 
     const columns = useMemo(() => getColumns(handleEdit, handleDelete), [handleEdit, handleDelete]);
 
-    if (isLoading || authLoading) {
+    if (isLoading || isUserLoading) {
         return (
             <div className="flex h-full items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />

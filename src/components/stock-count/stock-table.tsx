@@ -19,6 +19,7 @@ import { Form, FormControl, FormField, FormItem, FormMessage } from "@/component
 import { useToast } from "@/hooks/use-toast";
 import type { InventoryItem } from "@/lib/types";
 import { Loader2 } from "lucide-react";
+import { useUser } from "@/firebase";
 
 const formSchema = z.object({
   items: z.array(
@@ -36,6 +37,7 @@ type StockTableProps = {
 };
 
 export function StockTable({ initialItems }: StockTableProps) {
+  const { user } = useUser();
   const [isPending, startTransition] = useTransition();
   const { toast } = useToast();
 
@@ -57,13 +59,16 @@ export function StockTable({ initialItems }: StockTableProps) {
   });
 
   const onSubmit = (values: z.infer<typeof formSchema>) => {
+    if (!user) {
+        toast({ title: "Error", description: "You must be logged in.", variant: "destructive" });
+        return;
+    }
     startTransition(async () => {
-      const result = await performStockAudit(values.items);
+      const result = await performStockAudit(user.uid, values.items);
       if (result.error) {
         toast({ title: "Error", description: result.error, variant: "destructive" });
       } else {
         toast({ title: "Success", description: result.success });
-        // Reset form with new 'previousQuantity' values
         form.reset({
             items: values.items.map(item => ({...item, previousQuantity: item.newQuantity}))
         });

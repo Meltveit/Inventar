@@ -12,8 +12,10 @@ import {
   limit,
   writeBatch,
 } from "firebase/firestore";
-import { db } from "./config";
+import { initializeFirebase } from "@/firebase";
 import type { InventoryItem, StockLog } from "@/lib/types";
+
+const { firestore: db } = initializeFirebase();
 
 const getInventoryCollection = (userId: string) =>
   collection(db, `users/${userId}/inventory`);

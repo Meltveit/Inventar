@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { generateExpirationNotifications } from "@/ai/flows/generate-expiration-notifications";
 import { getItemsForNotification } from "@/lib/firebase/firestore";
-import { useAuth } from "@/hooks/use-auth";
+import { useUser } from '@/firebase';
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -18,7 +18,7 @@ import { Loader2, Sparkles } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 export function NotificationGenerator() {
-  const { user } = useAuth();
+  const { user } = useUser();
   const [isOpen, setIsOpen] = useState(false);
   const [notification, setNotification] = useState("");
   const [isPending, startTransition] = useTransition();

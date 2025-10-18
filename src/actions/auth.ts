@@ -1,9 +1,11 @@
 "use server";
 
 import { z } from "zod";
-import { auth, db } from "@/lib/firebase/config";
+import { initializeFirebase } from "@/firebase";
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword } from "firebase/auth";
 import { doc, setDoc, serverTimestamp } from "firebase/firestore";
+
+const { auth, firestore: db } = initializeFirebase();
 
 const signUpSchema = z.object({
   email: z.string().email(),
@@ -23,7 +25,6 @@ export async function signUpWithEmail(values: z.infer<typeof signUpSchema>) {
     const userCredential = await createUserWithEmailAndPassword(auth, email, password);
     const user = userCredential.user;
 
-    // Create a user profile in Firestore
     await setDoc(doc(db, "users", user.uid), {
       email: user.email,
       displayName: user.email?.split('@')[0] || 'New User',
@@ -33,7 +34,6 @@ export async function signUpWithEmail(values: z.infer<typeof signUpSchema>) {
     return { success: "User created successfully" };
   } catch (error: any) {
     console.error("Sign up error:", error);
-    // Handle specific Firebase errors
     switch (error.code) {
       case 'auth/email-already-in-use':
         return { error: 'This email address is already in use.' };
@@ -41,8 +41,10 @@ export async function signUpWithEmail(values: z.infer<typeof signUpSchema>) {
         return { error: 'The password is too weak.' };
       case 'auth/invalid-email':
         return { error: 'The email address is not valid.' };
+      case 'auth/api-key-not-valid':
+        return { error: 'Firebase API Key is not valid. Please check your configuration.' };
       default:
-        return { error: error.message || 'An unexpected error occurred during sign up.' };
+        return { error: 'An unexpected error occurred during sign up.' };
     }
   }
 }
@@ -73,8 +75,10 @@ export async function signInWithEmail(values: z.infer<typeof signInSchema>) {
                  return { error: 'Invalid email or password.' };
             case 'auth/invalid-email':
                 return { error: 'Please enter a valid email address.'};
+             case 'auth/api-key-not-valid':
+                 return { error: 'Firebase: Error (auth/api-key-not-valid).' };
             default:
-                return { error: error.message || 'An unexpected error occurred during sign in.' };
+                return { error: 'An unexpected error occurred during sign in.' };
         }
     }
 }

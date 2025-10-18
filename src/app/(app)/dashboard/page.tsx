@@ -1,7 +1,7 @@
 
 'use client';
 import { Suspense } from 'react';
-import { useAuth } from '@/hooks/use-auth';
+import { useUser } from '@/firebase';
 import { StatsCards } from '@/components/dashboard/stats-cards';
 import { ExpiringItems } from '@/components/dashboard/expiring-items';
 import { NotificationGenerator } from '@/components/dashboard/notification-generator';
@@ -11,9 +11,9 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 
 export default function DashboardPage() {
-    const { user, loading } = useAuth();
+    const { user, isUserLoading } = useUser();
 
-    if (loading) {
+    if (isUserLoading) {
         return (
             <div className="flex items-center justify-center h-full">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
