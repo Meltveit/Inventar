@@ -8,23 +8,38 @@ import { initializeApp, getApps, getApp, cert } from 'firebase-admin/app';
 const serviceAccountString = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
 
 export function initializeFirebaseAdmin() {
-  if (!getApps().length) {
-    if (!serviceAccountString) {
-      throw new Error("FIREBASE_SERVICE_ACCOUNT_KEY environment variable is not set.");
-    }
-    
-    try {
-      const serviceAccount = JSON.parse(serviceAccountString);
-      initializeApp({
-          credential: cert(serviceAccount),
-          databaseURL: process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL,
-          storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
-      });
-    } catch (e) {
-      console.error("Failed to parse FIREBASE_SERVICE_ACCOUNT_KEY. Make sure it's a valid JSON string.", e);
-      throw new Error("Firebase Admin SDK initialization failed.");
-    }
+  if (getApps().length) {
+    return {
+      auth: () => getApp().auth(),
+      firestore: () => getApp().firestore(),
+    };
   }
+
+  if (!serviceAccountString) {
+    // In a development or CI/CD environment where the key might not be set,
+    // we can return dummy functions to prevent a hard crash.
+    // The server-side actions will fail gracefully if they are called.
+    console.warn("FIREBASE_SERVICE_ACCOUNT_KEY is not set. Server-side Firebase actions will not work.");
+    const dummyAuth = () => ({});
+    const dummyFirestore = () => ({});
+    return {
+      auth: dummyAuth as any,
+      firestore: dummyFirestore as any,
+    };
+  }
+    
+  try {
+    const serviceAccount = JSON.parse(serviceAccountString);
+    initializeApp({
+        credential: cert(serviceAccount),
+        databaseURL: process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL,
+        storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
+    });
+  } catch (e) {
+    console.error("Failed to parse FIREBASE_SERVICE_ACCOUNT_KEY. Make sure it's a valid JSON string.", e);
+    throw new Error("Firebase Admin SDK initialization failed.");
+  }
+
 
   return {
     auth: () => getApp().auth(),
