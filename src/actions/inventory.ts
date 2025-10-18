@@ -7,7 +7,6 @@ import {
   updateInventoryItem,
   deleteInventoryItem,
 } from "@/lib/firebase/firestore";
-import { initializeFirebase } from "@/firebase";
 import { getAuth } from "firebase/auth";
 
 const itemSchema = z.object({
