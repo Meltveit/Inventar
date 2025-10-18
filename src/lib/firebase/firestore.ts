@@ -1,37 +1,20 @@
 import {
-  collection,
-  addDoc,
-  getDocs,
-  doc,
-  updateDoc,
-  deleteDoc,
-  query,
-  where,
   Timestamp,
-  orderBy,
-  limit,
-  writeBatch,
-} from "firebase/firestore";
-import { initializeFirebase } from "@/firebase";
+} from "firebase-admin/firestore";
+import { initializeFirebaseAdmin } from "@/firebase/server-init";
 import type { InventoryItem, StockLog } from "@/lib/types";
-
-const { firestore: db } = initializeFirebase();
-
-const getInventoryCollection = (userId: string) =>
-  collection(db, `users/${userId}/inventory`);
-
-// Changed from getLogsCollection to getStockCountLogsCollection
-const getStockCountLogsCollection = (userId: string, inventoryItemId: string) =>
-  collection(db, `users/${userId}/inventory/${inventoryItemId}/stockCountLogs`);
-
 
 // Fetch all inventory items for a user
 export const getInventoryItems = async (
   userId: string
 ): Promise<InventoryItem[]> => {
-  if (!userId) return [];
-  const q = query(getInventoryCollection(userId), orderBy("expirationDate", "asc"));
-  const querySnapshot = await getDocs(q);
+  const { firestore: db } = initializeFirebaseAdmin();
+  if (!userId || !db) return [];
+  const getInventoryCollection = (userId: string) =>
+    db.collection(`users/${userId}/inventory`);
+    
+  const q = getInventoryCollection(userId).orderBy("expirationDate", "asc");
+  const querySnapshot = await q.get();
   return querySnapshot.docs.map((doc) => {
     const data = doc.data();
     return {
@@ -50,8 +33,10 @@ export const addInventoryItem = async (
   userId: string,
   item: Omit<InventoryItem, "id" | "userId">
 ) => {
-    if (!userId) throw new Error("User ID is required to add an item.");
-    await addDoc(getInventoryCollection(userId), {
+    const { firestore: db } = initializeFirebaseAdmin();
+    if (!userId || !db) throw new Error("User ID is required to add an item.");
+    const getInventoryCollection = (userId: string) => db.collection(`users/${userId}/inventory`);
+    await getInventoryCollection(userId).add({
         ...item,
         userId,
         expirationDate: Timestamp.fromDate(new Date(item.expirationDate)),
@@ -64,20 +49,24 @@ export const updateInventoryItem = async (
   itemId: string,
   updates: Partial<Omit<InventoryItem, 'id' | 'userId'>>
 ) => {
-    if (!userId) throw new Error("User ID is required to update an item.");
-    const itemDoc = doc(getInventoryCollection(userId), itemId);
+    const { firestore: db } = initializeFirebaseAdmin();
+    if (!userId || !db) throw new Error("User ID is required to update an item.");
+    const getInventoryCollection = (userId: string) => db.collection(`users/${userId}/inventory`);
+    const itemDoc = getInventoryCollection(userId).doc(itemId);
     const dataToUpdate: any = { ...updates };
     if (updates.expirationDate && !(updates.expirationDate instanceof Timestamp)) {
         dataToUpdate.expirationDate = Timestamp.fromDate(new Date(updates.expirationDate));
     }
-    await updateDoc(itemDoc, dataToUpdate);
+    await itemDoc.update(dataToUpdate);
 };
 
 // Delete an inventory item
 export const deleteInventoryItem = async (userId: string, itemId: string) => {
-  if (!userId) throw new Error("User ID is required to delete an item.");
-  const itemDoc = doc(getInventoryCollection(userId), itemId);
-  await deleteDoc(itemDoc);
+  const { firestore: db } = initializeFirebaseAdmin();
+  if (!userId || !db) throw new Error("User ID is required to delete an item.");
+  const getInventoryCollection = (userId: string) => db.collection(`users/${userId}/inventory`);
+  const itemDoc = getInventoryCollection(userId).doc(itemId);
+  await itemDoc.delete();
 };
 
 // Fetch dashboard stats
@@ -135,17 +124,22 @@ export const updateStockCounts = async (
   userId: string,
   updates: { itemId: string; newQuantity: number; previousQuantity: number, itemName: string }[]
 ) => {
-  if (!userId) throw new Error("User ID is required to update stock counts.");
-  const batch = writeBatch(db);
+  const { firestore: db } = initializeFirebaseAdmin();
+  if (!userId || !db) throw new Error("User ID is required to update stock counts.");
+
+  const getInventoryCollection = (userId: string) => db.collection(`users/${userId}/inventory`);
+  const getStockCountLogsCollection = (userId: string, inventoryItemId: string) => db.collection(`users/${userId}/inventory/${inventoryItemId}/stockCountLogs`);
+  
+  const batch = db.batch();
   const timestamp = Timestamp.now();
 
   updates.forEach(({ itemId, newQuantity, previousQuantity, itemName }) => {
     // Update inventory item quantity
-    const itemRef = doc(getInventoryCollection(userId), itemId);
+    const itemRef = getInventoryCollection(userId).doc(itemId);
     batch.update(itemRef, { quantity: newQuantity });
 
     // Create log entry in the subcollection for that item
-    const logRef = doc(getStockCountLogsCollection(userId, itemId));
+    const logRef = getStockCountLogsCollection(userId, itemId).doc();
     const logEntry: Omit<StockLog, "id"| "inventoryItemId" | "userId" | "countDate"> = {
         oldQuantity: previousQuantity,
         newQuantity: newQuantity,
