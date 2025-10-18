@@ -17,7 +17,8 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
-import { signInWithEmail } from "@/actions/auth";
+import { signInWithEmailAndPassword } from "firebase/auth";
+import { useAuth } from "@/firebase";
 import { Loader2 } from "lucide-react";
 
 const formSchema = z.object({
@@ -27,6 +28,7 @@ const formSchema = z.object({
 
 export default function LoginPage() {
   const router = useRouter();
+  const auth = useAuth();
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
 
@@ -40,19 +42,34 @@ export default function LoginPage() {
 
   function onSubmit(values: z.infer<typeof formSchema>) {
     startTransition(async () => {
-      const result = await signInWithEmail(values);
-      if (result.error) {
-        toast({
-          title: "Login Failed",
-          description: result.error,
-          variant: "destructive",
-        });
-      } else {
+      try {
+        await signInWithEmailAndPassword(auth, values.email, values.password);
         toast({
           title: "Success",
           description: "You are now logged in.",
         });
         router.push("/dashboard");
+      } catch (error: any) {
+        console.error("Sign in error:", error);
+        let description = 'An unexpected error occurred during sign in.';
+        switch (error.code) {
+            case 'auth/user-not-found':
+            case 'auth/wrong-password':
+            case 'auth/invalid-credential':
+                 description = 'Invalid email or password.';
+                 break;
+            case 'auth/invalid-email':
+                description = 'Please enter a valid email address.';
+                break;
+             case 'auth/api-key-not-valid':
+                 description = 'Firebase: Error (auth/api-key-not-valid).';
+                 break;
+        }
+        toast({
+          title: "Login Failed",
+          description,
+          variant: "destructive",
+        });
       }
     });
   }

@@ -18,6 +18,8 @@ import {
 } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
 import { signUpWithEmail } from "@/actions/auth";
+import { signInWithEmailAndPassword } from "firebase/auth";
+import { useAuth } from "@/firebase";
 import { Loader2 } from "lucide-react";
 
 const formSchema = z
@@ -33,6 +35,7 @@ const formSchema = z
 
 export default function SignUpPage() {
   const router = useRouter();
+  const auth = useAuth();
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
 
@@ -57,9 +60,20 @@ export default function SignUpPage() {
       } else {
         toast({
           title: "Success",
-          description: "Your account has been created.",
+          description: "Your account has been created. Logging you in...",
         });
-        router.push("/dashboard");
+        // After successful server-side creation, sign in on the client to set session
+        try {
+          await signInWithEmailAndPassword(auth, values.email, values.password);
+          router.push("/dashboard");
+        } catch (signInError) {
+            toast({
+              title: "Login Failed",
+              description: "Could not log you in after sign up. Please try logging in manually.",
+              variant: "destructive",
+            });
+            router.push("/login");
+        }
       }
     });
   }
