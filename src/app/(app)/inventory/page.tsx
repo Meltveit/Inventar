@@ -24,7 +24,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { getInventoryItems } from "@/lib/firebase/firestore";
 
 export default function InventoryPage() {
-    const { user } = useAuth();
+    const { user, loading: authLoading } = useAuth();
     const { toast } = useToast();
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [isAlertOpen, setIsAlertOpen] = useState(false);
@@ -37,17 +37,34 @@ export default function InventoryPage() {
     const fetchItems = useCallback(async () => {
         if (user?.uid) {
             setIsLoading(true);
-            const fetchedItems = await getInventoryItems(user.uid);
-            setItems(fetchedItems);
-            setIsLoading(false);
-        } else if (user === null) {
-            setIsLoading(false);
+            try {
+                const fetchedItems = await getInventoryItems(user.uid);
+                setItems(fetchedItems);
+            } catch (error) {
+                console.error("Error fetching inventory:", error);
+                toast({
+                    title: "Error",
+                    description: "Could not fetch inventory items.",
+                    variant: "destructive"
+                });
+            } finally {
+                setIsLoading(false);
+            }
         }
-    }, [user]);
+    }, [user, toast]);
 
     useEffect(() => {
-        fetchItems();
-    }, [fetchItems]);
+        if (!authLoading) {
+            if (user) {
+                fetchItems();
+            } else {
+                // Not logged in, no items to show
+                setItems([]);
+                setIsLoading(false);
+            }
+        }
+    }, [user, authLoading, fetchItems]);
+
 
     const handleEdit = useCallback((item: InventoryItem) => {
         setSelectedItem(item);
@@ -68,7 +85,7 @@ export default function InventoryPage() {
                 toast({ title: "Error", description: result.error, variant: "destructive" });
             } else {
                 toast({ title: "Success", description: result.success });
-                setItems(prevItems => prevItems.filter(item => item.id !== selectedItem.id));
+                fetchItems();
             }
             setIsAlertOpen(false);
             setSelectedItem(null);
@@ -77,7 +94,7 @@ export default function InventoryPage() {
 
     const columns = useMemo(() => getColumns(handleEdit, handleDelete), [handleEdit, handleDelete]);
 
-    if (isLoading) {
+    if (isLoading || authLoading) {
         return (
             <div className="flex h-full items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />

@@ -4,6 +4,7 @@ export type UserProfile = {
   uid: string;
   email: string | null;
   displayName: string | null;
+  registrationDate?: Date | Timestamp;
 };
 
 export type InventoryItem = {
@@ -17,10 +18,10 @@ export type InventoryItem = {
 
 export type StockLog = {
   id: string;
-  itemId: string;
-  itemName: string;
-  previousQuantity: number;
+  inventoryItemId: string;
+  userId: string;
+  countDate: Date | Timestamp;
+  oldQuantity: number;
   newQuantity: number;
-  updatedAt: Date | Timestamp;
-  updatedBy: string; // userId
+  notes?: string;
 };

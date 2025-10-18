@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { auth, db } from "@/lib/firebase/config";
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword } from "firebase/auth";
-import { doc, setDoc } from "firebase/firestore";
+import { doc, setDoc, serverTimestamp } from "firebase/firestore";
 
 const signUpSchema = z.object({
   email: z.string().email(),
@@ -23,15 +23,24 @@ export async function signUpWithEmail(values: z.infer<typeof signUpSchema>) {
     const userCredential = await createUserWithEmailAndPassword(auth, email, password);
     const user = userCredential.user;
 
+    // Create a user profile in Firestore
     await setDoc(doc(db, "users", user.uid), {
-      uid: user.uid,
       email: user.email,
       displayName: user.email?.split('@')[0] || 'New User',
+      registrationDate: serverTimestamp(),
     });
 
     return { success: "User created successfully" };
   } catch (error: any) {
-    return { error: error.message };
+    // Handle specific Firebase errors
+    switch (error.code) {
+      case 'auth/email-already-in-use':
+        return { error: 'This email address is already in use.' };
+      case 'auth/weak-password':
+        return { error: 'The password is too weak.' };
+      default:
+        return { error: 'An unexpected error occurred during sign up.' };
+    }
   }
 }
 
@@ -55,11 +64,9 @@ export async function signInWithEmail(values: z.infer<typeof signInSchema>) {
     } catch (error: any) {
          switch (error.code) {
             case 'auth/user-not-found':
-                return { error: 'No user found with this email.' };
             case 'auth/wrong-password':
-                return { error: 'Incorrect password.' };
             case 'auth/invalid-credential':
-                 return { error: 'Invalid credentials.' };
+                 return { error: 'Invalid email or password.' };
             default:
                 return { error: 'An unexpected error occurred.' };
         }

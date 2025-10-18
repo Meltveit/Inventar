@@ -18,8 +18,10 @@ import type { InventoryItem, StockLog } from "@/lib/types";
 const getInventoryCollection = (userId: string) =>
   collection(db, `users/${userId}/inventory`);
 
-const getLogsCollection = (userId: string) =>
-  collection(db, `users/${userId}/logs`);
+// Changed from getLogsCollection to getStockCountLogsCollection
+const getStockCountLogsCollection = (userId: string, inventoryItemId: string) =>
+  collection(db, `users/${userId}/inventory/${inventoryItemId}/stockCountLogs`);
+
 
 // Fetch all inventory items for a user
 export const getInventoryItems = async (
@@ -28,11 +30,17 @@ export const getInventoryItems = async (
   if (!userId) return [];
   const q = query(getInventoryCollection(userId), orderBy("expirationDate", "asc"));
   const querySnapshot = await getDocs(q);
-  return querySnapshot.docs.map((doc) => ({
-    id: doc.id,
-    ...doc.data(),
-    expirationDate: (doc.data().expirationDate as Timestamp).toDate(),
-  })) as InventoryItem[];
+  return querySnapshot.docs.map((doc) => {
+    const data = doc.data();
+    return {
+        id: doc.id,
+        name: data.name,
+        quantity: data.quantity,
+        category: data.category,
+        expirationDate: (data.expirationDate as Timestamp).toDate(),
+        userId: data.userId,
+    }
+  }) as InventoryItem[];
 };
 
 // Add a new inventory item
@@ -40,29 +48,32 @@ export const addInventoryItem = async (
   userId: string,
   item: Omit<InventoryItem, "id" | "userId">
 ) => {
-  await addDoc(getInventoryCollection(userId), {
-    ...item,
-    userId,
-    expirationDate: Timestamp.fromDate(new Date(item.expirationDate)),
-  });
+    if (!userId) throw new Error("User ID is required to add an item.");
+    await addDoc(getInventoryCollection(userId), {
+        ...item,
+        userId,
+        expirationDate: Timestamp.fromDate(new Date(item.expirationDate)),
+    });
 };
 
 // Update an existing inventory item
 export const updateInventoryItem = async (
   userId: string,
   itemId: string,
-  updates: Partial<InventoryItem>
+  updates: Partial<Omit<InventoryItem, 'id' | 'userId'>>
 ) => {
-  const itemDoc = doc(getInventoryCollection(userId), itemId);
-  const dataToUpdate = { ...updates };
-  if (updates.expirationDate && !(updates.expirationDate instanceof Timestamp)) {
-    dataToUpdate.expirationDate = Timestamp.fromDate(new Date(updates.expirationDate));
-  }
-  await updateDoc(itemDoc, dataToUpdate);
+    if (!userId) throw new Error("User ID is required to update an item.");
+    const itemDoc = doc(getInventoryCollection(userId), itemId);
+    const dataToUpdate: any = { ...updates };
+    if (updates.expirationDate && !(updates.expirationDate instanceof Timestamp)) {
+        dataToUpdate.expirationDate = Timestamp.fromDate(new Date(updates.expirationDate));
+    }
+    await updateDoc(itemDoc, dataToUpdate);
 };
 
 // Delete an inventory item
 export const deleteInventoryItem = async (userId: string, itemId: string) => {
+  if (!userId) throw new Error("User ID is required to delete an item.");
   const itemDoc = doc(getInventoryCollection(userId), itemId);
   await deleteDoc(itemDoc);
 };
@@ -122,25 +133,28 @@ export const updateStockCounts = async (
   userId: string,
   updates: { itemId: string; newQuantity: number; previousQuantity: number, itemName: string }[]
 ) => {
+  if (!userId) throw new Error("User ID is required to update stock counts.");
   const batch = writeBatch(db);
   const timestamp = Timestamp.now();
 
   updates.forEach(({ itemId, newQuantity, previousQuantity, itemName }) => {
-    // Update inventory item
+    // Update inventory item quantity
     const itemRef = doc(getInventoryCollection(userId), itemId);
     batch.update(itemRef, { quantity: newQuantity });
 
-    // Create log entry
-    const logRef = doc(getLogsCollection(userId));
-    const logEntry: Omit<StockLog, "id"> = {
-        itemId,
-        itemName,
-        previousQuantity,
-        newQuantity,
-        updatedAt: timestamp,
-        updatedBy: userId,
+    // Create log entry in the subcollection for that item
+    const logRef = doc(getStockCountLogsCollection(userId, itemId));
+    const logEntry: Omit<StockLog, "id"| "inventoryItemId" | "userId" | "countDate"> = {
+        oldQuantity: previousQuantity,
+        newQuantity: newQuantity,
+        notes: "Stock audit update", // Or pass in more detailed notes
     };
-    batch.set(logRef, logEntry);
+     batch.set(logRef, {
+      ...logEntry,
+      userId: userId,
+      inventoryItemId: itemId,
+      countDate: timestamp,
+    });
   });
 
   await batch.commit();

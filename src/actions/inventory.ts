@@ -18,7 +18,7 @@ const itemSchema = z.object({
 
 export async function createItem(values: z.infer<typeof itemSchema>) {
   const user = auth.currentUser;
-  if (!user) return { error: "You must be logged in." };
+  if (!user) return { error: "You must be logged in to add an item." };
 
   const validatedFields = itemSchema.safeParse(values);
   if (!validatedFields.success) {
@@ -26,24 +26,22 @@ export async function createItem(values: z.infer<typeof itemSchema>) {
   }
 
   try {
-    const { name, quantity, category, expirationDate } = validatedFields.data;
     await addInventoryItem(user.uid, {
-        name,
-        quantity,
-        category,
-        expirationDate: new Date(expirationDate)
+        ...validatedFields.data,
+        expirationDate: new Date(validatedFields.data.expirationDate)
     });
     revalidatePath("/inventory");
     revalidatePath("/dashboard");
     return { success: "Item added successfully." };
   } catch (error) {
+    console.error("Error creating item: ", error);
     return { error: "Failed to add item." };
   }
 }
 
 export async function updateItem(itemId: string, values: z.infer<typeof itemSchema>) {
     const user = auth.currentUser;
-    if (!user) return { error: "You must be logged in." };
+    if (!user) return { error: "You must be logged in to update an item." };
   
     const validatedFields = itemSchema.safeParse(values);
     if (!validatedFields.success) {
@@ -59,13 +57,14 @@ export async function updateItem(itemId: string, values: z.infer<typeof itemSche
       revalidatePath("/dashboard");
       return { success: "Item updated successfully." };
     } catch (error) {
+      console.error("Error updating item: ", error);
       return { error: "Failed to update item." };
     }
 }
 
 export async function deleteItem(itemId: string) {
     const user = auth.currentUser;
-    if (!user) return { error: "You must be logged in." };
+    if (!user) return { error: "You must be logged in to delete an item." };
 
     try {
         await deleteInventoryItem(user.uid, itemId);
@@ -73,6 +72,7 @@ export async function deleteItem(itemId: string) {
         revalidatePath("/dashboard");
         return { success: "Item deleted successfully." };
     } catch (error) {
+        console.error("Error deleting item: ", error);
         return { error: "Failed to delete item." };
     }
 }

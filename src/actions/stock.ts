@@ -14,7 +14,7 @@ const stockUpdateSchema = z.array(z.object({
 
 export async function performStockAudit(values: z.infer<typeof stockUpdateSchema>) {
   const user = auth.currentUser;
-  if (!user) return { error: "You must be logged in." };
+  if (!user) return { error: "You must be logged in to perform a stock audit." };
 
   const validatedFields = stockUpdateSchema.safeParse(values);
   if (!validatedFields.success) {
@@ -34,6 +34,7 @@ export async function performStockAudit(values: z.infer<typeof stockUpdateSchema
     revalidatePath("/dashboard");
     return { success: "Stock count updated successfully." };
   } catch (error) {
+    console.error("Error performing stock audit: ", error);
     return { error: "Failed to update stock count." };
   }
 }
