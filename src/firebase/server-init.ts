@@ -1,4 +1,7 @@
+'use server';
 import { initializeApp, getApps, getApp, cert } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+import { getFirestore } from 'firebase-admin/firestore';
 
 // IMPORTANT: DO NOT MODIFY THIS FILE
 // This file is used to initialize the Firebase Admin SDK on the server.
@@ -10,8 +13,8 @@ const serviceAccountString = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
 export function initializeFirebaseAdmin() {
   if (getApps().length) {
     return {
-      auth: getApp().auth,
-      firestore: getApp().firestore,
+      auth: getAuth,
+      firestore: getFirestore,
     };
   }
 
@@ -42,7 +45,7 @@ export function initializeFirebaseAdmin() {
 
 
   return {
-    auth: getApp().auth,
-    firestore: getApp().firestore,
+    auth: getAuth,
+    firestore: getFirestore,
   };
 }

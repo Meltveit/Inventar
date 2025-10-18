@@ -2,12 +2,7 @@
 
 import { z } from "zod";
 import { initializeFirebaseAdmin } from "@/firebase/server-init";
-import { getAuth } from "firebase-admin/auth";
-import { getFirestore, FieldValue } from "firebase-admin/firestore";
-
-const { auth: adminAuth, firestore: db } = initializeFirebaseAdmin();
-const auth = adminAuth();
-
+import { FieldValue } from "firebase-admin/firestore";
 
 const signUpSchema = z.object({
   email: z.string().email(),
@@ -24,12 +19,19 @@ export async function signUpWithEmail(values: z.infer<typeof signUpSchema>) {
   const { email, password } = validatedFields.data;
 
   try {
+    const { auth: adminAuth, firestore: db } = initializeFirebaseAdmin();
+    const auth = adminAuth();
+
     const userRecord = await auth.createUser({
         email,
         password,
         displayName: email.split('@')[0] || 'New User',
     });
 
+    if (!db) {
+        throw new Error("Firestore is not initialized.");
+    }
+    
     await db.collection("users").doc(userRecord.uid).set({
       email: userRecord.email,
       displayName: userRecord.displayName,
@@ -42,6 +44,9 @@ export async function signUpWithEmail(values: z.infer<typeof signUpSchema>) {
     return { success: "User created successfully. Please log in." };
   } catch (error: any) {
     console.error("Sign up error:", error);
+    if (error.message === "Firebase Admin SDK initialization failed." || error.message.includes("Firestore is not initialized")) {
+      return { error: "Server configuration error. Please ensure FIREBASE_SERVICE_ACCOUNT_KEY is set correctly." };
+    }
     switch (error.code) {
       case 'auth/email-already-exists':
         return { error: 'This email address is already in use.' };
