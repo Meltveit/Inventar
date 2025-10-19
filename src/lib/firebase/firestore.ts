@@ -1,11 +1,13 @@
 import type { Firestore, Timestamp } from 'firebase-admin/firestore';
 import type { InventoryItem, StockLog } from '@/lib/types';
+import { getFirestore } from 'firebase-admin/firestore';
+import '@/lib/firebase/admin';
 
 // Fetch all inventory items for a user
 export const getInventoryItems = async (
-  db: Firestore,
   userId: string
 ): Promise<InventoryItem[]> => {
+  const db = getFirestore();
   if (!userId) return [];
   const getInventoryCollection = (userId: string) =>
     db.collection(`users/${userId}/inventory`);
@@ -27,10 +29,10 @@ export const getInventoryItems = async (
 
 // Add a new inventory item
 export const addInventoryItem = async (
-  db: Firestore,
   userId: string,
   item: Omit<InventoryItem, 'id' | 'userId'>
 ) => {
+  const db = getFirestore();
   if (!userId) throw new Error('User ID is required to add an item.');
   const getInventoryCollection = (userId: string) =>
     db.collection(`users/${userId}/inventory`);
@@ -44,11 +46,11 @@ export const addInventoryItem = async (
 
 // Update an existing inventory item
 export const updateInventoryItem = async (
-  db: Firestore,
   userId: string,
   itemId: string,
   updates: Partial<Omit<InventoryItem, 'id' | 'userId'>>
 ) => {
+  const db = getFirestore();
   if (!userId) throw new Error('User ID is required to update an item.');
   const getInventoryCollection = (userId: string) =>
     db.collection(`users/${userId}/inventory`);
@@ -65,10 +67,10 @@ export const updateInventoryItem = async (
 
 // Delete an inventory item
 export const deleteInventoryItem = async (
-  db: Firestore,
   userId: string,
   itemId: string
 ) => {
+  const db = getFirestore();
   if (!userId) throw new Error('User ID is required to delete an item.');
   const getInventoryCollection = (userId: string) =>
     db.collection(`users/${userId}/inventory`);
@@ -77,11 +79,11 @@ export const deleteInventoryItem = async (
 };
 
 // Fetch dashboard stats
-export const getDashboardStats = async (db: Firestore, userId: string) => {
+export const getDashboardStats = async (userId: string) => {
   if (!userId)
     return { totalItems: 0, expiredCount: 0, nearExpiryCount: 0 };
 
-  const inventory = await getInventoryItems(db, userId);
+  const inventory = await getInventoryItems(userId);
   const now = new Date();
   const sevenDaysFromNow = new Date();
   sevenDaysFromNow.setDate(now.getDate() + 7);
@@ -104,10 +106,10 @@ export const getDashboardStats = async (db: Firestore, userId: string) => {
 };
 
 // Get items for notification generation
-export const getItemsForNotification = async (db: Firestore, userId: string) => {
+export const getItemsForNotification = async (userId: string) => {
   if (!userId) return { expiringItems: [], expiredItems: [] };
 
-  const inventory = await getInventoryItems(db, userId);
+  const inventory = await getInventoryItems(userId);
   const now = new Date();
   const thirtyDaysFromNow = new Date();
   thirtyDaysFromNow.setDate(now.getDate() + 30);
@@ -129,7 +131,6 @@ export const getItemsForNotification = async (db: Firestore, userId: string) => 
 
 // Update stock counts in a batch
 export const updateStockCounts = async (
-  db: Firestore,
   userId: string,
   updates: {
     itemId: string;
@@ -138,6 +139,7 @@ export const updateStockCounts = async (
     itemName: string;
   }[]
 ) => {
+  const db = getFirestore();
   if (!userId)
     throw new Error('User ID is required to update stock counts.');
 

@@ -7,9 +7,6 @@ import {
   updateInventoryItem,
   deleteInventoryItem,
 } from '@/lib/firebase/firestore';
-import { getFirestore } from 'firebase-admin/firestore';
-import '@/lib/firebase/admin'; // Ensures admin app is initialized
-
 
 const itemSchema = z.object({
   name: z.string().min(1, 'Name is required'),
@@ -30,8 +27,7 @@ export async function createItem(
   }
 
   try {
-    const adminDb = getFirestore();
-    await addInventoryItem(adminDb, userId, {
+    await addInventoryItem(userId, {
       ...validatedFields.data,
       expirationDate: new Date(validatedFields.data.expirationDate),
     });
@@ -57,8 +53,7 @@ export async function updateItem(
   }
 
   try {
-    const adminDb = getFirestore();
-    await updateInventoryItem(adminDb, userId, itemId, {
+    await updateInventoryItem(userId, itemId, {
       ...validatedFields.data,
       expirationDate: new Date(validatedFields.data.expirationDate),
     });
@@ -75,8 +70,7 @@ export async function deleteItem(userId: string, itemId: string) {
   if (!userId) return { error: 'You must be logged in to delete an item.' };
 
   try {
-    const adminDb = getFirestore();
-    await deleteInventoryItem(adminDb, userId, itemId);
+    await deleteInventoryItem(userId, itemId);
     revalidatePath('/inventory');
     revalidatePath('/dashboard');
     return { success: 'Item deleted successfully.' };

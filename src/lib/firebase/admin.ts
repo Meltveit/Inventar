@@ -23,10 +23,6 @@ if (!getApps().length) {
     console.warn(
       'FIREBASE_SERVICE_ACCOUNT_KEY is not set. Server-side Firebase actions will not work.'
     );
-    // Initialize without credentials for local dev if key is missing, to avoid crash on import
-    initializeApp({
-        projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
-    });
   }
 }
 
