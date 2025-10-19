@@ -13,10 +13,13 @@ export async function getCurrentUser() {
   }
 
   try {
+    // The second argument `true` checks for revoked session.
     const decodedClaims = await getAuth().verifySessionCookie(sessionCookie, true);
     return decodedClaims;
   } catch (error) {
     console.error('Error verifying session cookie:', error);
+    // This could be due to an expired cookie, clear it.
+    cookies().delete('__session');
     return null;
   }
 }

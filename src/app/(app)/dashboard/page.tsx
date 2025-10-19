@@ -15,9 +15,9 @@ export default async function DashboardPage() {
 
     if (!user) {
         return (
-            <div className="flex flex-col items-center justify-center h-full text-center">
-                <p className="text-lg font-semibold">Welcome to StockPilot</p>
-                <p className="text-muted-foreground mb-4">Please log in to manage your inventory.</p>
+            <div className="flex flex-col items-center justify-center h-full text-center p-8 rounded-lg border border-dashed">
+                <p className="text-xl font-semibold mb-2">Welcome to StockPilot</p>
+                <p className="text-muted-foreground mb-6">Please log in to manage your inventory and view your dashboard.</p>
                 <Button asChild>
                     <Link href="/login">Log In</Link>
                 </Button>
