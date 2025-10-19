@@ -21,7 +21,7 @@ import type { InventoryItem } from "@/lib/types";
 import { deleteItem } from "@/actions/inventory";
 import { PlusCircle, Loader2 } from "lucide-react";
 import { useUser } from '@/firebase';
-import { getInventoryItems } from "@/lib/firebase/firestore";
+import { getInventoryItems } from "@/lib/firebase/firestore-client";
 
 export default function InventoryPage() {
     const { user, isUserLoading } = useUser();
@@ -76,10 +76,10 @@ export default function InventoryPage() {
     }, []);
 
     const confirmDelete = () => {
-        if (!selectedItem) return;
+        if (!user || !selectedItem) return;
 
         startDeleteTransition(async () => {
-            const result = await deleteItem(selectedItem.id);
+            const result = await deleteItem(user.uid, selectedItem.id);
             if (result.error) {
                 toast({ title: "Error", description: result.error, variant: "destructive" });
             } else {
