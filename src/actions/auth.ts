@@ -1,20 +1,22 @@
 
 'use server';
 
-import { z } from 'zod';
+import { getAuth } from 'firebase-admin/auth';
+import { cookies } from 'next/headers';
 import '@/lib/firebase/admin'; // Ensures admin app is initialized
 
-const signInSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(1, 'Password is required'),
-});
-
-export async function signInWithEmail(values: z.infer<typeof signInSchema>) {
-  const validatedFields = signInSchema.safeParse(values);
-
-  if (!validatedFields.success) {
-    return { error: 'Invalid fields' };
+export async function getCurrentUser() {
+  const sessionCookie = cookies().get('__session')?.value || '';
+  
+  if (!sessionCookie) {
+    return null;
   }
 
-  return { success: 'Credentials look okay. Client should now sign in.' };
+  try {
+    const decodedClaims = await getAuth().verifySessionCookie(sessionCookie, true);
+    return decodedClaims;
+  } catch (error) {
+    console.error('Error verifying session cookie:', error);
+    return null;
+  }
 }

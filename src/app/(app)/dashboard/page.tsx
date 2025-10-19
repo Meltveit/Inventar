@@ -1,26 +1,17 @@
 
-'use client';
 import { Suspense } from 'react';
-import { useUser } from '@/firebase';
 import { StatsCards } from '@/components/dashboard/stats-cards';
 import { ExpiringItems } from '@/components/dashboard/expiring-items';
 import { LowStockItems } from '@/components/dashboard/low-stock-items';
 import { NotificationGenerator } from '@/components/dashboard/notification-generator';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Loader2 } from 'lucide-react';
+import { getCurrentUser } from '@/actions/auth';
+import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 
-export default function DashboardPage() {
-    const { user, isUserLoading } = useUser();
-
-    if (isUserLoading) {
-        return (
-            <div className="flex items-center justify-center h-full">
-                <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            </div>
-        )
-    }
+export default async function DashboardPage() {
+    const user = await getCurrentUser();
 
     if (!user) {
         return (
