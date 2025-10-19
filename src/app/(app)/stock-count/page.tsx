@@ -7,9 +7,11 @@ import { getInventoryItems } from "@/lib/firebase/firestore-client";
 import { StockTable } from "@/components/stock-count/stock-table";
 import type { InventoryItem } from '@/lib/types';
 import { Loader2 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 
 export default function StockCountPage() {
     const { user, isUserLoading } = useUser();
+    const router = useRouter();
     const [items, setItems] = useState<InventoryItem[]>([]);
     const [isLoading, setIsLoading] = useState(true);
 
@@ -17,15 +19,23 @@ export default function StockCountPage() {
         const fetchItems = async () => {
             if (user?.uid) {
                 setIsLoading(true);
-                const fetchedItems = await getInventoryItems(user.uid);
-                setItems(fetchedItems);
-                setIsLoading(false);
-            } else if (!isUserLoading && !user) {
-                setIsLoading(false);
+                try {
+                    const fetchedItems = await getInventoryItems(user.uid);
+                    setItems(fetchedItems);
+                } finally {
+                    setIsLoading(false);
+                }
             }
         };
-        fetchItems();
-    }, [user, isUserLoading]);
+
+        if (!isUserLoading) {
+            if (user) {
+                fetchItems();
+            } else {
+                router.push('/login');
+            }
+        }
+    }, [user, isUserLoading, router]);
 
     return (
         <div className="flex flex-col gap-8">

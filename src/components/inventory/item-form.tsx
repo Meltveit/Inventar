@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useForm } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useTransition, useEffect } from "react";
@@ -43,7 +43,7 @@ type ItemFormProps = {
   isOpen: boolean;
   setIsOpen: (isOpen: boolean) => void;
   item?: InventoryItem | null;
-  onFormSuccess: () => void;
+  onFormSuccess: () => Promise<void>;
 };
 
 export function ItemForm({ isOpen, setIsOpen, item, onFormSuccess }: ItemFormProps) {
@@ -102,7 +102,7 @@ export function ItemForm({ isOpen, setIsOpen, item, onFormSuccess }: ItemFormPro
                 await addInventoryItem(user.uid, data);
                 toast({ title: "Success", description: "Item added successfully." });
             }
-            onFormSuccess();
+            await onFormSuccess();
             setIsOpen(false);
         } catch (error) {
             console.error("Form submission error:", error);

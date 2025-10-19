@@ -21,9 +21,11 @@ import type { InventoryItem } from "@/lib/types";
 import { PlusCircle, Loader2 } from "lucide-react";
 import { useUser } from '@/firebase';
 import { getInventoryItems, deleteInventoryItem } from "@/lib/firebase/firestore-client";
+import { useRouter } from "next/navigation";
 
 export default function InventoryPage() {
     const { user, isUserLoading } = useUser();
+    const router = useRouter();
     const { toast } = useToast();
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [isAlertOpen, setIsAlertOpen] = useState(false);
@@ -34,21 +36,20 @@ export default function InventoryPage() {
     const [isLoading, setIsLoading] = useState(true);
 
     const fetchItems = useCallback(async () => {
-        if (user?.uid) {
-            setIsLoading(true);
-            try {
-                const fetchedItems = await getInventoryItems(user.uid);
-                setItems(fetchedItems);
-            } catch (error) {
-                console.error("Error fetching inventory:", error);
-                toast({
-                    title: "Error",
-                    description: "Could not fetch inventory items.",
-                    variant: "destructive"
-                });
-            } finally {
-                setIsLoading(false);
-            }
+        if (!user?.uid) return;
+        setIsLoading(true);
+        try {
+            const fetchedItems = await getInventoryItems(user.uid);
+            setItems(fetchedItems);
+        } catch (error) {
+            console.error("Error fetching inventory:", error);
+            toast({
+                title: "Error",
+                description: "Could not fetch inventory items.",
+                variant: "destructive"
+            });
+        } finally {
+            setIsLoading(false);
         }
     }, [user, toast]);
 
@@ -57,11 +58,11 @@ export default function InventoryPage() {
             if (user) {
                 fetchItems();
             } else {
-                setItems([]);
-                setIsLoading(false);
+                // Not logged in, redirect to login page
+                router.push('/login');
             }
         }
-    }, [user, isUserLoading, fetchItems]);
+    }, [user, isUserLoading, fetchItems, router]);
 
 
     const handleEdit = useCallback((item: InventoryItem) => {
@@ -81,7 +82,7 @@ export default function InventoryPage() {
             try {
                 await deleteInventoryItem(user.uid, selectedItem.id);
                 toast({ title: "Success", description: "Item deleted successfully." });
-                fetchItems(); // Re-fetch items
+                await fetchItems(); // Re-fetch items
             } catch (error) {
                 console.error("Error deleting item:", error);
                 toast({ title: "Error", description: "Failed to delete item.", variant: "destructive" });
@@ -93,6 +94,10 @@ export default function InventoryPage() {
     };
 
     const columns = useMemo(() => getColumns(handleEdit, handleDelete), [handleEdit, handleDelete]);
+
+    const onFormSuccess = async () => {
+        await fetchItems();
+    }
 
     if (isLoading || isUserLoading) {
         return (
@@ -121,7 +126,7 @@ export default function InventoryPage() {
                 isOpen={isFormOpen}
                 setIsOpen={setIsFormOpen}
                 item={selectedItem}
-                onFormSuccess={fetchItems}
+                onFormSuccess={onFormSuccess}
             />
 
             <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>

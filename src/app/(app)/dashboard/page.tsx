@@ -7,22 +7,12 @@ import { NotificationGenerator } from '@/components/dashboard/notification-gener
 import { Skeleton } from '@/components/ui/skeleton';
 import { getCurrentUser } from '@/actions/auth';
 import { redirect } from 'next/navigation';
-import Link from 'next/link';
-import { Button } from '@/components/ui/button';
 
 export default async function DashboardPage() {
     const user = await getCurrentUser();
 
     if (!user) {
-        return (
-            <div className="flex flex-col items-center justify-center h-full text-center p-8 rounded-lg border border-dashed">
-                <p className="text-xl font-semibold mb-2">Welcome to StockPilot</p>
-                <p className="text-muted-foreground mb-6">Please log in to manage your inventory and view your dashboard.</p>
-                <Button asChild>
-                    <Link href="/login">Log In</Link>
-                </Button>
-            </div>
-        )
+        redirect('/login');
     }
 
   return (
