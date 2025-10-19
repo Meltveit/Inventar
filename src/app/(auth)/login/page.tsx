@@ -43,12 +43,23 @@ export default function LoginPage() {
   function onSubmit(values: z.infer<typeof formSchema>) {
     startTransition(async () => {
       try {
-        await signInWithEmailAndPassword(auth, values.email, values.password);
+        const userCredential = await signInWithEmailAndPassword(auth, values.email, values.password);
+        
+        const idToken = await userCredential.user.getIdToken();
+
+        // Call the API route to set the session cookie
+        await fetch('/api/auth/session', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ idToken }),
+        });
+
         toast({
           title: "Success",
           description: "You are now logged in.",
         });
         router.push("/dashboard");
+        router.refresh(); // Refresh to ensure server components re-render with the new cookie
       } catch (error: any) {
         console.error("Sign in error:", error);
         let description = 'An unexpected error occurred during sign in.';
