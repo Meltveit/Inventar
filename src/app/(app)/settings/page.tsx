@@ -1,3 +1,4 @@
+
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -5,7 +6,7 @@ import { useForm } from 'react-hook-form';
 import * as z from 'zod';
 import { useTransition } from 'react';
 import { useUser, useAuth } from '@/firebase';
-import { updateProfile } from '@/actions/user';
+import { updateProfile as updateFirebaseProfile } from "firebase/auth";
 import {
   EmailAuthProvider,
   reauthenticateWithCredential,
@@ -27,6 +28,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Loader2 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
+import { revalidatePath } from 'next/cache';
 
 const profileFormSchema = z.object({
   displayName: z.string().min(2, {
@@ -77,12 +79,14 @@ export default function SettingsPage() {
   function onProfileSubmit(values: z.infer<typeof profileFormSchema>) {
     if (!user) return;
     startProfileTransition(async () => {
-      const result = await updateProfile(user.uid, values.displayName);
-      if (result.error) {
-        toast({ title: 'Error', description: result.error, variant: 'destructive' });
-      } else {
-        toast({ title: 'Success', description: 'Your profile has been updated.' });
-      }
+        try {
+            await updateFirebaseProfile(user, { displayName: values.displayName });
+            toast({ title: 'Success', description: 'Your profile has been updated.' });
+            // You might want to trigger a re-fetch of user data if your layout depends on it.
+        } catch (error) {
+            console.error('Error updating profile:', error);
+            toast({ title: 'Error', description: 'Failed to update profile.', variant: 'destructive' });
+        }
     });
   }
 

@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/sheet";
 import { useToast } from "@/hooks/use-toast";
 import type { InventoryItem } from "@/lib/types";
-import { createItem, updateItem } from "@/actions/inventory";
+import { addInventoryItem, updateInventoryItem } from "@/lib/firebase/firestore-client";
 import { Loader2 } from "lucide-react";
 import { useUser } from "@/firebase";
 
@@ -87,17 +87,28 @@ export function ItemForm({ isOpen, setIsOpen, item, onFormSuccess }: ItemFormPro
         toast({ title: "Error", description: "You must be logged in.", variant: "destructive" });
         return;
     }
-    startTransition(async () => {
-      const action = isEditMode && item ? updateItem(user.uid, item.id, values) : createItem(user.uid, values);
-      const result = await action;
 
-      if (result.error) {
-        toast({ title: "Error", description: result.error, variant: "destructive" });
-      } else {
-        toast({ title: "Success", description: result.success });
-        onFormSuccess();
-        setIsOpen(false);
-      }
+    startTransition(async () => {
+        try {
+            const data = {
+                ...values,
+                expirationDate: new Date(values.expirationDate),
+            };
+
+            if (isEditMode && item) {
+                await updateInventoryItem(user.uid, item.id, data);
+                toast({ title: "Success", description: "Item updated successfully." });
+            } else {
+                await addInventoryItem(user.uid, data);
+                toast({ title: "Success", description: "Item added successfully." });
+            }
+            onFormSuccess();
+            setIsOpen(false);
+        } catch (error) {
+            console.error("Form submission error:", error);
+            const action = isEditMode ? "update" : "add";
+            toast({ title: "Error", description: `Failed to ${action} item.`, variant: "destructive" });
+        }
     });
   };
 

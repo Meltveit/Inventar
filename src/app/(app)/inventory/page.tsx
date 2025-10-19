@@ -18,10 +18,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import type { InventoryItem } from "@/lib/types";
-import { deleteItem } from "@/actions/inventory";
 import { PlusCircle, Loader2 } from "lucide-react";
 import { useUser } from '@/firebase';
-import { getInventoryItems } from "@/lib/firebase/firestore-client";
+import { getInventoryItems, deleteInventoryItem } from "@/lib/firebase/firestore-client";
 
 export default function InventoryPage() {
     const { user, isUserLoading } = useUser();
@@ -79,15 +78,17 @@ export default function InventoryPage() {
         if (!user || !selectedItem) return;
 
         startDeleteTransition(async () => {
-            const result = await deleteItem(user.uid, selectedItem.id);
-            if (result.error) {
-                toast({ title: "Error", description: result.error, variant: "destructive" });
-            } else {
-                toast({ title: "Success", description: result.success });
-                fetchItems();
+            try {
+                await deleteInventoryItem(user.uid, selectedItem.id);
+                toast({ title: "Success", description: "Item deleted successfully." });
+                fetchItems(); // Re-fetch items
+            } catch (error) {
+                console.error("Error deleting item:", error);
+                toast({ title: "Error", description: "Failed to delete item.", variant: "destructive" });
+            } finally {
+                setIsAlertOpen(false);
+                setSelectedItem(null);
             }
-            setIsAlertOpen(false);
-            setSelectedItem(null);
         });
     };
 

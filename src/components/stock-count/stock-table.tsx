@@ -1,10 +1,11 @@
+
 "use client";
 
 import React, { useTransition } from "react";
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { performStockAudit } from "@/actions/stock";
+import { updateStockCounts } from "@/lib/firebase/firestore-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -63,15 +64,26 @@ export function StockTable({ initialItems }: StockTableProps) {
         toast({ title: "Error", description: "You must be logged in.", variant: "destructive" });
         return;
     }
+
+    const changedItems = values.items.filter(
+        (item) => item.newQuantity !== item.previousQuantity
+    );
+
+    if (changedItems.length === 0) {
+        toast({ title: "No Changes", description: "No stock quantities were changed." });
+        return;
+    }
+
     startTransition(async () => {
-      const result = await performStockAudit(user.uid, values.items);
-      if (result.error) {
-        toast({ title: "Error", description: result.error, variant: "destructive" });
-      } else {
-        toast({ title: "Success", description: result.success });
+      try {
+        await updateStockCounts(user.uid, changedItems);
+        toast({ title: "Success", description: "Stock count updated successfully." });
         form.reset({
             items: values.items.map(item => ({...item, previousQuantity: item.newQuantity}))
         });
+      } catch (error) {
+        console.error("Error updating stock counts:", error);
+        toast({ title: "Error", description: "Failed to update stock count.", variant: "destructive" });
       }
     });
   };
