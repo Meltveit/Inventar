@@ -48,18 +48,24 @@ export default function LoginPage() {
         const idToken = await userCredential.user.getIdToken();
 
         // Call the API route to set the session cookie
-        await fetch('/api/auth/session', {
+        const response = await fetch('/api/auth/session', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ idToken }),
         });
 
+        if (!response.ok) {
+            throw new Error('Failed to create session.');
+        }
+
         toast({
           title: "Success",
           description: "You are now logged in.",
         });
-        router.push("/dashboard");
-        router.refresh(); // Refresh to ensure server components re-render with the new cookie
+
+        // Hard redirect to ensure server session is picked up
+        window.location.href = '/dashboard';
+
       } catch (error: any) {
         console.error("Sign in error:", error);
         let description = 'An unexpected error occurred during sign in.';

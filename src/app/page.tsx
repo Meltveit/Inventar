@@ -1,27 +1,36 @@
+
 "use client";
 
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { redirect } from 'next/navigation';
 import { useUser } from "@/firebase";
 import { Loader2 } from "lucide-react";
 
-export default function Home() {
+// This is a client-side component to handle the initial redirect
+function AuthRedirect() {
   const { user, isUserLoading } = useUser();
-  const router = useRouter();
 
   useEffect(() => {
+    // Wait until the authentication state is determined
     if (!isUserLoading) {
       if (user) {
-        router.push("/dashboard");
+        // If user is logged in, redirect to the dashboard
+        window.location.href = '/dashboard';
       } else {
-        router.push("/login");
+        // If user is not logged in, redirect to the login page
+        window.location.href = '/login';
       }
     }
-  }, [user, isUserLoading, router]);
+  }, [user, isUserLoading]);
 
+  // While waiting, show a loader to prevent flashing content
   return (
     <div className="flex h-screen w-full items-center justify-center bg-background">
       <Loader2 className="h-8 w-8 animate-spin text-primary" />
     </div>
   );
+}
+
+export default function Home() {
+  return <AuthRedirect />;
 }
