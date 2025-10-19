@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import { useUser } from '@/firebase';
 import { StatsCards } from '@/components/dashboard/stats-cards';
 import { ExpiringItems } from '@/components/dashboard/expiring-items';
+import { LowStockItems } from '@/components/dashboard/low-stock-items';
 import { NotificationGenerator } from '@/components/dashboard/notification-generator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Loader2 } from 'lucide-react';
@@ -47,16 +48,22 @@ export default function DashboardPage() {
         <StatsCards userId={user.uid} />
       </Suspense>
 
-      <Suspense fallback={<TableSkeleton />}>
-        <ExpiringItems userId={user.uid} />
-      </Suspense>
+      <div className="grid gap-8 lg:grid-cols-2">
+        <Suspense fallback={<TableSkeleton />}>
+            <ExpiringItems userId={user.uid} />
+        </Suspense>
+        <Suspense fallback={<TableSkeleton />}>
+            <LowStockItems userId={user.uid} />
+        </Suspense>
+      </div>
     </div>
   );
 }
 
 function StatsSkeleton() {
     return (
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-4">
+            <Skeleton className="h-[108px]" />
             <Skeleton className="h-[108px]" />
             <Skeleton className="h-[108px]" />
             <Skeleton className="h-[108px]" />

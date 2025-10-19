@@ -81,7 +81,7 @@ export const deleteInventoryItem = async (userId: string, itemId: string) => {
 // Fetch dashboard stats
 export const getDashboardStats = async (userId: string) => {
   if (!userId)
-    return { totalItems: 0, expiredCount: 0, nearExpiryCount: 0 };
+    return { totalItems: 0, expiredCount: 0, nearExpiryCount: 0, lowStockCount: 0 };
 
   const inventory = await getInventoryItems(userId);
   const now = new Date();
@@ -91,6 +91,7 @@ export const getDashboardStats = async (userId: string) => {
   let totalItems = 0;
   let expiredCount = 0;
   let nearExpiryCount = 0;
+  let lowStockCount = 0;
 
   inventory.forEach((item) => {
     totalItems += item.quantity;
@@ -100,9 +101,13 @@ export const getDashboardStats = async (userId: string) => {
     } else if (expDate >= now && expDate <= sevenDaysFromNow) {
       nearExpiryCount++;
     }
+
+    if (item.quantity <= 5) {
+        lowStockCount++;
+    }
   });
 
-  return { totalItems, expiredCount, nearExpiryCount };
+  return { totalItems, expiredCount, nearExpiryCount, lowStockCount };
 };
 
 // Get items for notification generation

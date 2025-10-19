@@ -5,11 +5,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Package, XCircle, AlertTriangle } from "lucide-react";
+import { Package, XCircle, AlertTriangle, Archive } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export async function StatsCards({ userId }: { userId: string }) {
-  const { totalItems, expiredCount, nearExpiryCount } = await getDashboardStats(userId);
+  const { totalItems, expiredCount, nearExpiryCount, lowStockCount } = await getDashboardStats(userId);
 
   const stats = [
     {
@@ -30,10 +30,16 @@ export async function StatsCards({ userId }: { userId: string }) {
       icon: AlertTriangle,
       color: "text-chart-5",
     },
+    {
+      title: "Low Stock (<5)",
+      value: lowStockCount,
+      icon: Archive,
+      color: "text-chart-4",
+    },
   ];
 
   return (
-    <div className="grid gap-4 md:grid-cols-3">
+    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
       {stats.map((stat) => (
         <Card key={stat.title}>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
