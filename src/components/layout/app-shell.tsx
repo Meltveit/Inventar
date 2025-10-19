@@ -73,9 +73,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             ))}
           </ul>
         </nav>
-        <div className="mt-auto p-4">
-           <NavItem href={settingsNavItem.href} label={settingsNavItem.label} icon={settingsNavItem.icon} />
-        </div>
       </aside>
 
       <div className="flex flex-1 flex-col">
@@ -95,11 +92,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Bottom Nav for mobile */}
         <footer className="sticky bottom-0 z-10 border-t bg-card md:hidden">
-          <nav className="grid grid-cols-4 items-center justify-around gap-1 p-1">
+          <nav className="grid grid-cols-3 items-center justify-around gap-1 p-1">
             {navItems.map((item) => (
               <BottomNavItem key={item.href} href={item.href} label={item.label} icon={item.icon} />
             ))}
-             <BottomNavItem href={settingsNavItem.href} label={settingsNavItem.label} icon={settingsNavItem.icon} />
           </nav>
         </footer>
       </div>
@@ -119,6 +115,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                             <p className="text-xs leading-none text-muted-foreground">{user?.email}</p>
                         </div>
                     </DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={() => router.push('/settings')}>
+                        <Settings className="mr-2 h-4 w-4" />
+                        <span>Innstillinger</span>
+                    </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onClick={handleSignOut}>
                         <LogOut className="mr-2 h-4 w-4" />
@@ -168,6 +169,7 @@ const BottomNavItem = ({ href, label, icon: Icon }: { href: string; label: strin
 
 const MobileNav = ({ onSignOut }: { onSignOut: () => void }) => {
     const { user } = useUser();
+    const router = useRouter();
 
     return (
         <Sheet>
