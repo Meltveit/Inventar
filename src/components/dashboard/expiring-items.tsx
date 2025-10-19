@@ -8,7 +8,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { format, differenceInDays } from "date-fns";
+import { differenceInDays } from "date-fns";
 import type { InventoryItem } from "@/lib/types";
 
 export async function ExpiringItems({ userId }: { userId: string }) {
