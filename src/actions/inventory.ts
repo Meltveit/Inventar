@@ -27,6 +27,7 @@ export async function createItem(
   }
 
   try {
+    // Convert the date string to a Date object before sending to Firestore
     await addInventoryItem(userId, {
       ...validatedFields.data,
       expirationDate: new Date(validatedFields.data.expirationDate),
