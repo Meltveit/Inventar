@@ -24,6 +24,7 @@ import {
   ClipboardList,
   LogOut,
   Menu,
+  Settings,
 } from 'lucide-react';
 
 const navItems = [
@@ -31,6 +32,9 @@ const navItems = [
   { href: '/inventory', label: 'Inventory', icon: Boxes },
   { href: '/stock-count', label: 'Stock Count', icon: ClipboardList },
 ];
+
+const settingsNavItem = { href: '/settings', label: 'Innstillinger', icon: Settings };
+
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const auth = useAuth();
@@ -69,6 +73,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             ))}
           </ul>
         </nav>
+        <div className="mt-auto p-4">
+           <NavItem href={settingsNavItem.href} label={settingsNavItem.label} icon={settingsNavItem.icon} />
+        </div>
       </aside>
 
       <div className="flex flex-1 flex-col">
@@ -88,10 +95,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Bottom Nav for mobile */}
         <footer className="sticky bottom-0 z-10 border-t bg-card md:hidden">
-          <nav className="grid grid-cols-3 items-center justify-around gap-1 p-1">
+          <nav className="grid grid-cols-4 items-center justify-around gap-1 p-1">
             {navItems.map((item) => (
               <BottomNavItem key={item.href} href={item.href} label={item.label} icon={item.icon} />
             ))}
+             <BottomNavItem href={settingsNavItem.href} label={settingsNavItem.label} icon={settingsNavItem.icon} />
           </nav>
         </footer>
       </div>
@@ -181,6 +189,10 @@ const MobileNav = ({ onSignOut }: { onSignOut: () => void }) => {
                             {item.label}
                         </Link>
                     ))}
+                    <Link href={settingsNavItem.href} className="flex items-center gap-4 px-2.5 text-muted-foreground hover:text-foreground">
+                        <settingsNavItem.icon className="h-5 w-5" />
+                        {settingsNavItem.label}
+                    </Link>
                     <div className="absolute bottom-4 right-4 left-4">
                          <Button onClick={onSignOut} className="w-full justify-start">
                              <LogOut className="mr-2 h-4 w-4" />
