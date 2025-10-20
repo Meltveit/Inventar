@@ -55,13 +55,11 @@ export type GoodsReceiptItem = {
   category?: string;   // Only for new products
   quantity: number;
   expirationDate: Date;
+  isNewProduct?: boolean;
 };
 
 export type GoodsReceipt = {
-  id:string;
-  userId: string;
   supplierId?: string;
   receivedDate: Date;
   items: GoodsReceiptItem[];
-  createdAt: Date;
 };
