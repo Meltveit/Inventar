@@ -14,6 +14,8 @@ export type InventoryItem = {
   expirationDate: Date | Timestamp;
   category: string;
   userId: string;
+  supplierId?: string;
+  supplierName?: string; // For display purposes
 };
 
 export type StockLog = {
@@ -24,4 +26,13 @@ export type StockLog = {
   oldQuantity: number;
   newQuantity: number;
   notes?: string;
+};
+
+export type Supplier = {
+  id: string;
+  userId: string;
+  name: string;
+  contactPerson?: string;
+  email: string;
+  phone?: string;
 };

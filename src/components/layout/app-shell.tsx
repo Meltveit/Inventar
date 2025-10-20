@@ -25,12 +25,14 @@ import {
   LogOut,
   Menu,
   Settings,
+  Truck,
 } from 'lucide-react';
 
 const navItems = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/inventory', label: 'Inventory', icon: Boxes },
   { href: '/stock-count', label: 'Stock Count', icon: ClipboardList },
+  { href: '/suppliers', label: 'Suppliers', icon: Truck },
 ];
 
 const settingsNavItem = { href: '/settings', label: 'Innstillinger', icon: Settings };
@@ -92,7 +94,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Bottom Nav for mobile */}
         <footer className="sticky bottom-0 z-10 border-t bg-card md:hidden">
-          <nav className="grid grid-cols-3 items-center justify-around gap-1 p-1">
+          <nav className="grid grid-cols-4 items-center justify-around gap-1 p-1">
             {navItems.map((item) => (
               <BottomNavItem key={item.href} href={item.href} label={item.label} icon={item.icon} />
             ))}

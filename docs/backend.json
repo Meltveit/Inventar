@@ -52,6 +52,10 @@
         "category": {
           "type": "string",
           "description": "Category of the inventory item."
+        },
+        "supplierId": {
+            "type": "string",
+            "description": "Optional reference to the Supplier ID."
         }
       },
       "required": [
@@ -100,6 +104,35 @@
         "oldQuantity",
         "newQuantity"
       ]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "type": "object",
+      "description": "Represents a supplier of inventory items.",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "The UID of the user who this supplier belongs to."
+        },
+        "name": {
+          "type": "string",
+          "description": "Name of the supplier."
+        },
+        "contactPerson": {
+          "type": "string",
+          "description": "Name of the primary contact person."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Email address of the supplier."
+        },
+        "phone": {
+          "type": "string",
+          "description": "Phone number of the supplier."
+        }
+      },
+      "required": ["userId", "name", "email"]
     }
   },
   "auth": {
@@ -119,6 +152,10 @@
     "/users/{userId}/inventory/{inventoryItemId}/stockCountLogs/{stockCountLogId}": {
         "schema": { "$ref": "#/entities/StockCountLog" },
         "description": "Stores stock count logs for a specific inventory item, nested under that item. This maintains a clear relational structure and ensures logs are automatically deleted if the parent item is removed."
+    },
+    "/users/{userId}/suppliers/{supplierId}": {
+        "schema": { "$ref": "#/entities/Supplier" },
+        "description": "Stores suppliers for a specific user."
     }
   }
 }

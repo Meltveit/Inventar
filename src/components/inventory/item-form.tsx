@@ -4,11 +4,18 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { useTransition, useEffect } from "react";
+import { useTransition, useEffect, useState } from "react";
 import { format } from "date-fns";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Form,
   FormControl,
@@ -27,8 +34,8 @@ import {
   SheetClose,
 } from "@/components/ui/sheet";
 import { useToast } from "@/hooks/use-toast";
-import type { InventoryItem } from "@/lib/types";
-import { addInventoryItem, updateInventoryItem } from "@/lib/firebase/firestore-client";
+import type { InventoryItem, Supplier } from "@/lib/types";
+import { addInventoryItem, updateInventoryItem, getSuppliers } from "@/lib/firebase/firestore-client";
 import { Loader2 } from "lucide-react";
 import { useUser } from "@/firebase";
 
@@ -37,6 +44,7 @@ const formSchema = z.object({
   quantity: z.coerce.number().min(0, "Quantity cannot be negative"),
   category: z.string().min(1, "Category is required"),
   expirationDate: z.string().min(1, "Expiration date is required"),
+  supplierId: z.string().optional(),
 });
 
 type ItemFormProps = {
@@ -50,6 +58,7 @@ export function ItemForm({ isOpen, setIsOpen, item, onFormSuccess }: ItemFormPro
   const { user } = useUser();
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const isEditMode = !!item;
 
   const form = useForm<z.infer<typeof formSchema>>({
@@ -59,8 +68,15 @@ export function ItemForm({ isOpen, setIsOpen, item, onFormSuccess }: ItemFormPro
       quantity: 0,
       category: "",
       expirationDate: "",
+      supplierId: "",
     },
   });
+
+  useEffect(() => {
+    if (user?.uid) {
+      getSuppliers(user.uid).then(setSuppliers);
+    }
+  }, [user]);
 
   useEffect(() => {
     if (isOpen) {
@@ -70,6 +86,7 @@ export function ItemForm({ isOpen, setIsOpen, item, onFormSuccess }: ItemFormPro
           quantity: item.quantity,
           category: item.category,
           expirationDate: format(item.expirationDate as Date, "yyyy-MM-dd"),
+          supplierId: item.supplierId || "",
         });
       } else {
         form.reset({
@@ -77,6 +94,7 @@ export function ItemForm({ isOpen, setIsOpen, item, onFormSuccess }: ItemFormPro
           quantity: 0,
           category: "",
           expirationDate: "",
+          supplierId: "",
         });
       }
     }
@@ -174,6 +192,31 @@ export function ItemForm({ isOpen, setIsOpen, item, onFormSuccess }: ItemFormPro
                     <FormControl>
                       <Input type="date" {...field} />
                     </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+               <FormField
+                control={form.control}
+                name="supplierId"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Supplier (Optional)</FormLabel>
+                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select a supplier" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="">None</SelectItem>
+                        {suppliers.map(supplier => (
+                            <SelectItem key={supplier.id} value={supplier.id}>
+                                {supplier.name}
+                            </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                     <FormMessage />
                   </FormItem>
                 )}

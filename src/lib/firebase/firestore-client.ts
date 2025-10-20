@@ -10,11 +10,14 @@ import {
   doc,
   writeBatch,
   Timestamp,
+  where,
 } from 'firebase/firestore';
 import { initializeFirebase } from '@/firebase/client-init';
-import type { InventoryItem, StockLog } from '@/lib/types';
+import type { InventoryItem, StockLog, Supplier } from '@/lib/types';
 
 // This file is for client-side firestore operations.
+
+// --- INVENTORY ---
 
 // Fetch all inventory items for a user
 export const getInventoryItems = async (
@@ -24,6 +27,9 @@ export const getInventoryItems = async (
   if (!userId) return [];
   const getInventoryCollection = (userId: string) =>
     collection(db, `users/${userId}/inventory`);
+    
+  const suppliers = await getSuppliers(userId);
+  const supplierMap = new Map(suppliers.map(s => [s.id, s.name]));
 
   const q = query(
     getInventoryCollection(userId),
@@ -39,6 +45,8 @@ export const getInventoryItems = async (
       category: data.category,
       expirationDate: (data.expirationDate as Timestamp).toDate(),
       userId: data.userId,
+      supplierId: data.supplierId,
+      supplierName: data.supplierId ? supplierMap.get(data.supplierId) : undefined,
     };
   }) as InventoryItem[];
 };
@@ -46,7 +54,7 @@ export const getInventoryItems = async (
 // Add a new inventory item
 export const addInventoryItem = async (
   userId: string,
-  item: Omit<InventoryItem, 'id' | 'userId'>
+  item: Omit<InventoryItem, 'id' | 'userId' | 'supplierName'>
 ) => {
   const { firestore: db } = initializeFirebase();
   if (!userId) throw new Error('User ID is required to add an item.');
@@ -61,7 +69,7 @@ export const addInventoryItem = async (
 export const updateInventoryItem = async (
   userId: string,
   itemId: string,
-  updates: Partial<Omit<InventoryItem, 'id' | 'userId'>>
+  updates: Partial<Omit<InventoryItem, 'id' | 'userId' | 'supplierName'>>
 ) => {
     const { firestore: db } = initializeFirebase();
     if (!userId) throw new Error('User ID is required to update an item.');
@@ -77,6 +85,57 @@ export const deleteInventoryItem = async (userId: string, itemId: string) => {
     await deleteDoc(itemDocRef);
 };
 
+// --- SUPPLIERS ---
+
+export const getSuppliers = async (
+  userId: string
+): Promise<Supplier[]> => {
+  const { firestore: db } = initializeFirebase();
+  if (!userId) return [];
+  const q = query(
+    collection(db, `users/${userId}/suppliers`),
+    orderBy('name', 'asc')
+  );
+  const querySnapshot = await getDocs(q);
+  return querySnapshot.docs.map((doc) => ({
+      id: doc.id,
+      ...doc.data()
+  })) as Supplier[];
+};
+
+export const addSupplier = async (
+  userId: string,
+  supplier: Omit<Supplier, 'id' | 'userId'>
+) => {
+  const { firestore: db } = initializeFirebase();
+  if (!userId) throw new Error('User ID is required to add a supplier.');
+  const supplierColRef = collection(db, `users/${userId}/suppliers`);
+  await addDoc(supplierColRef, {
+    ...supplier,
+    userId: userId,
+  });
+};
+
+export const updateSupplier = async (
+  userId: string,
+  supplierId: string,
+  updates: Partial<Omit<Supplier, 'id' | 'userId'>>
+) => {
+  const { firestore: db } = initializeFirebase();
+  if (!userId) throw new Error('User ID is required to update a supplier.');
+  const supplierDocRef = doc(db, `users/${userId}/suppliers`, supplierId);
+  await updateDoc(supplierDocRef, updates);
+};
+
+export const deleteSupplier = async (userId: string, supplierId: string) => {
+  const { firestore: db } = initializeFirebase();
+  if (!userId) throw new Error('User ID is required to delete a supplier.');
+  const supplierDocRef = doc(db, `users/${userId}/suppliers`, supplierId);
+  await deleteDoc(supplierDocRef);
+};
+
+
+// --- DASHBOARD & REPORTS ---
 
 // Fetch dashboard stats
 export const getDashboardStats = async (userId: string) => {

@@ -35,6 +35,10 @@ export const getColumns = (
     header: "Category",
   },
   {
+    accessorKey: "supplierName",
+    header: "Supplier",
+  },
+  {
     accessorKey: "quantity",
     header: ({ column }) => (
         <Button
