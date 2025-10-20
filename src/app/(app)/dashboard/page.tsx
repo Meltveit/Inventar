@@ -35,17 +35,11 @@ export default function DashboardPage() {
         <NotificationGenerator />
       </div>
 
-      <Suspense fallback={<StatsSkeleton />}>
-        <StatsCards userId={user.uid} />
-      </Suspense>
+      <StatsCards userId={user.uid} />
 
       <div className="grid gap-8 lg:grid-cols-2">
-        <Suspense fallback={<TableSkeleton />}>
-            <ExpiringItems userId={user.uid} />
-        </Suspense>
-        <Suspense fallback={<TableSkeleton />}>
-            <LowStockItems userId={user.uid} />
-        </Suspense>
+        <ExpiringItems userId={user.uid} />
+        <LowStockItems userId={user.uid} />
       </div>
     </div>
   );
