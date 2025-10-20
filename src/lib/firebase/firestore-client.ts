@@ -128,28 +128,32 @@ export const getAllBatches = async (userId: string): Promise<Batch[]> => {
     const { firestore: db } = initializeFirebase();
     if (!userId) return [];
   
-    const batchesRef = collectionGroup(db, 'batches');
-    const q = query(batchesRef, where('userId', '==', userId));
-    
     try {
-        const batchSnapshot = await getDocs(q);
         const products = await getProducts(userId);
         const productMap = new Map(products.map(p => [p.id, p.name]));
+        const allBatches: Batch[] = [];
 
-        return batchSnapshot.docs.map((doc) => {
-            const data = doc.data();
-            return {
-                id: doc.id,
-                ...data,
-                expirationDate: (data.expirationDate as Timestamp).toDate(),
-                receivedDate: (data.receivedDate as Timestamp).toDate(),
-                productName: productMap.get(data.productId) || 'Unknown Product',
-            }
-        }) as Batch[];
+        for (const product of products) {
+            const batchesRef = collection(db, `users/${userId}/products/${product.id}/batches`);
+            const batchSnapshot = await getDocs(batchesRef);
+            const batches = batchSnapshot.docs.map((doc) => {
+                const data = doc.data();
+                return {
+                    id: doc.id,
+                    ...data,
+                    expirationDate: (data.expirationDate as Timestamp).toDate(),
+                    receivedDate: (data.receivedDate as Timestamp).toDate(),
+                    productName: productMap.get(data.productId) || 'Unknown Product',
+                } as Batch;
+            });
+            allBatches.push(...batches);
+        }
+        return allBatches;
 
     } catch (serverError) {
+        // This will now catch errors from getProducts or the batch lookups
         const permissionError = new FirestorePermissionError({
-            path: `batches (collectionGroup for user ${userId})`,
+            path: `Error fetching batches for user ${userId}`, // More generic path
             operation: 'list',
         });
         errorEmitter.emit('permission-error', permissionError);
@@ -243,6 +247,7 @@ export const getDashboardStats = async (userId: string) => {
     return { totalProducts: 0, expiredBatches: 0, nearExpiryBatches: 0, lowStockProducts: 0 };
 
   try {
+    // These functions now use the more robust data fetching method
     const [products, batches] = await Promise.all([getProducts(userId), getAllBatches(userId)]);
     const now = new Date();
     const sevenDaysFromNow = new Date();
@@ -253,32 +258,26 @@ export const getDashboardStats = async (userId: string) => {
     let nearExpiryBatches = 0;
     
     batches.forEach((batch) => {
-      const expDate = batch.expirationDate as Date;
-      if (expDate < now) {
-        expiredBatches++;
-      } else if (expDate >= now && expDate <= sevenDaysFromNow) {
-        nearExpiryBatches++;
-      }
+        if (!batch || !batch.expirationDate) return;
+        const expDate = (batch.expirationDate as Timestamp).toDate ? (batch.expirationDate as Timestamp).toDate() : batch.expirationDate;
+        if (expDate < now) {
+            expiredBatches++;
+        } else if (expDate >= now && expDate <= sevenDaysFromNow) {
+            nearExpiryBatches++;
+        }
     });
 
     const lowStockProducts = products.filter(p => p.totalQuantity <= 5).length;
     
     return { totalProducts, expiredBatches, nearExpiryBatches, lowStockProducts };
   } catch (error) {
-    // The underlying functions (getProducts, getAllBatches) are already
-    // configured to emit a detailed FirestorePermissionError. We can just re-throw
-    // the error to let the caller handle it, or return a default state.
-    // Re-throwing is often better for visibility in UI components.
     if (error instanceof FirestorePermissionError) {
-        // We can just let this specific error bubble up.
         throw error;
     }
-    // For other unexpected errors, we can log them.
     console.error(
       'An unexpected error occurred while calculating dashboard stats:',
       error
     );
-    // And then return a safe default state.
     return { totalProducts: 0, expiredBatches: 0, nearExpiryBatches: 0, lowStockProducts: 0 };
   }
 };
@@ -297,7 +296,8 @@ export const getItemsForNotification = async (userId: string) => {
         const expiredItems: Batch[] = [];
 
         batches.forEach(batch => {
-            const expDate = batch.expirationDate as Date;
+            if (!batch || !batch.expirationDate) return;
+            const expDate = (batch.expirationDate as Timestamp).toDate ? (batch.expirationDate as Timestamp).toDate() : batch.expirationDate;
             if (expDate < now) {
                 expiredItems.push(batch);
             } else if (expDate >= now && expDate <= thirtyDaysFromNow) {
@@ -307,7 +307,7 @@ export const getItemsForNotification = async (userId: string) => {
 
         return { expiringItems, expiredItems };
     } catch (error) {
-        console.error("Could not get items for notification due to a data fetching error.");
+        console.error("Could not get items for notification due to a data fetching error.", error);
         return { expiringItems: [], expiredItems: [] };
     }
 }
@@ -369,15 +369,25 @@ export const generateBatchNumber = async (userId: string, date: Date): Promise<s
     where('batchNumber', '<=', `${dateStr}-999`)
   );
   
-  const snapshot = await getDocs(q);
-  const existingBatches = snapshot.docs.map(doc => doc.data().batchNumber as string);
-  
-  let maxNum = 0;
-  existingBatches.forEach(bn => {
-    const num = parseInt(bn.split('-')[1]);
-    if (num > maxNum) maxNum = num;
-  });
-  
-  const nextNum = (maxNum + 1).toString().padStart(3, '0');
-  return `${dateStr}-${nextNum}`;
+  try {
+    const snapshot = await getDocs(q);
+    const existingBatches = snapshot.docs.map(doc => doc.data().batchNumber as string);
+    
+    let maxNum = 0;
+    existingBatches.forEach(bn => {
+        const numPart = bn.split('-')[1];
+        if (numPart) {
+            const num = parseInt(numPart, 10);
+            if (num > maxNum) maxNum = num;
+        }
+    });
+    
+    const nextNum = (maxNum + 1).toString().padStart(3, '0');
+    return `${dateStr}-${nextNum}`;
+  } catch (error) {
+    // Because this uses a collectionGroup query, it can fail due to permissions.
+    // Instead of letting it crash, we'll fall back to a less ideal but functional batch number.
+    console.warn("Could not generate sequential batch number due to a query error (likely permissions or missing index). Falling back to timestamp-based number.", error);
+    return `${dateStr}-${Date.now() % 1000}`;
+  }
 };
