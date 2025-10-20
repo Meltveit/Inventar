@@ -1,4 +1,3 @@
-
 "use client";
 
 import React from 'react';
@@ -44,10 +43,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const handleSignOut = async () => {
     await signOut(auth);
-    // Call the API route to clear the session cookie
-    await fetch('/api/auth/session', { method: 'DELETE' });
     router.push('/login');
-    router.refresh();
   };
 
   const UserAvatar = () => (

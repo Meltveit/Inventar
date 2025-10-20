@@ -1,3 +1,4 @@
+'use client';
 
 import { Suspense } from 'react';
 import { StatsCards } from '@/components/dashboard/stats-cards';
@@ -5,11 +6,20 @@ import { ExpiringItems } from '@/components/dashboard/expiring-items';
 import { LowStockItems } from '@/components/dashboard/low-stock-items';
 import { NotificationGenerator } from '@/components/dashboard/notification-generator';
 import { Skeleton } from '@/components/ui/skeleton';
-import { getCurrentUser } from '@/actions/auth';
+import { useUser } from '@/firebase';
 import { redirect } from 'next/navigation';
+import { Loader2 } from 'lucide-react';
 
-export default async function DashboardPage() {
-    const user = await getCurrentUser();
+export default function DashboardPage() {
+    const { user, isUserLoading } = useUser();
+
+    if (isUserLoading) {
+        return (
+            <div className="flex h-full items-center justify-center">
+                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            </div>
+        );
+    }
 
     if (!user) {
         redirect('/login');

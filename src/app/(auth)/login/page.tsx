@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useTransition } from "react";
@@ -43,28 +42,14 @@ export default function LoginPage() {
   function onSubmit(values: z.infer<typeof formSchema>) {
     startTransition(async () => {
       try {
-        const userCredential = await signInWithEmailAndPassword(auth, values.email, values.password);
+        await signInWithEmailAndPassword(auth, values.email, values.password);
         
-        const idToken = await userCredential.user.getIdToken();
-
-        // Call the API route to set the session cookie
-        const response = await fetch('/api/auth/session', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ idToken }),
-        });
-
-        if (!response.ok) {
-            throw new Error('Failed to create session.');
-        }
-
         toast({
           title: "Success",
           description: "You are now logged in.",
         });
 
-        // Hard redirect to ensure server session is picked up
-        window.location.href = '/dashboard';
+        router.push('/dashboard');
 
       } catch (error: any) {
         console.error("Sign in error:", error);
