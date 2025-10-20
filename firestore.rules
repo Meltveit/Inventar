@@ -81,11 +81,11 @@ service cloud.firestore {
       }
 
       function isExistingOwner(userId) {
-        return isOwner(userId) && resource.data.userId == userId;
+        return isOwner(userId) && resource != null && resource.data.userId == userId;
       }
 
       allow get: if isSignedIn() && isOwner(userId);
-      allow list: if false;
+      allow list: if isSignedIn() && isOwner(userId);
       allow create: if isSignedIn() && isOwner(userId) && request.resource.data.userId == userId;
       allow update: if isSignedIn() && isExistingOwner(userId) && request.resource.data.userId == userId;
       allow delete: if isSignedIn() && isExistingOwner(userId);
@@ -109,11 +109,11 @@ service cloud.firestore {
       }
 
       function isExistingOwner(userId) {
-        return isOwner(userId) && resource.data.userId == userId;
+        return isOwner(userId) && resource != null && resource.data.userId == userId;
       }
 
       allow get: if isSignedIn() && isOwner(userId);
-      allow list: if false;
+      allow list: if isSignedIn() && isOwner(userId);
       allow create: if isSignedIn() && isOwner(userId) && request.resource.data.userId == userId;
       allow update: if isSignedIn() && isExistingOwner(userId) && request.resource.data.userId == userId;
       allow delete: if isSignedIn() && isExistingOwner(userId);
@@ -137,11 +137,11 @@ service cloud.firestore {
       }
 
       function isExistingOwner(userId) {
-        return isOwner(userId) && resource.data.userId == userId;
+        return isOwner(userId) && resource != null && resource.data.userId == userId;
       }
 
       allow get: if isSignedIn() && isOwner(userId);
-      allow list: if false;
+      allow list: if isSignedIn() && isOwner(userId);
       allow create: if isSignedIn() && isOwner(userId) && request.resource.data.userId == userId;
       allow update: if isSignedIn() && isExistingOwner(userId) && request.resource.data.userId == userId;
       allow delete: if isSignedIn() && isExistingOwner(userId);
@@ -165,11 +165,11 @@ service cloud.firestore {
       }
 
       function isExistingOwner(userId) {
-        return isOwner(userId) && resource.data.userId == userId;
+        return isOwner(userId) && resource != null && resource.data.userId == userId;
       }
 
       allow get: if isSignedIn() && isOwner(userId);
-      allow list: if false;
+      allow list: if isSignedIn() && isOwner(userId);
       allow create: if isSignedIn() && isOwner(userId) && request.resource.data.userId == userId;
       allow update: if isSignedIn() && isExistingOwner(userId) && request.resource.data.userId == userId;
       allow delete: if isSignedIn() && isExistingOwner(userId);
