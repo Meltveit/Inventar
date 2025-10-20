@@ -22,25 +22,25 @@ const initialStats = {
 const statConfig = [
     {
       key: 'totalItems' as const,
-      title: "Total Unique Items",
+      title: "Total Unique Products",
       icon: Package,
       color: "text-primary",
     },
     {
       key: 'expiredCount' as const,
-      title: "Expired",
+      title: "Expired Batches",
       icon: XCircle,
       color: "text-destructive",
     },
     {
       key: 'nearExpiryCount' as const,
-      title: "Near Expiry (7d)",
+      title: "Batches Near Expiry (7d)",
       icon: AlertTriangle,
       color: "text-chart-5",
     },
     {
       key: 'lowStockCount' as const,
-      title: "Low Stock (<5)",
+      title: "Products Low on Stock (<5)",
       icon: Archive,
       color: "text-chart-4",
     },
@@ -64,7 +64,15 @@ export function StatsCards({ userId }: { userId: string }) {
     return (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
             {statConfig.map((stat) => (
-                 <Skeleton key={stat.key} className="h-[108px]" />
+                <Card key={stat.key}>
+                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                        <CardTitle className="text-sm font-medium">{stat.title}</CardTitle>
+                        <stat.icon className={cn("h-4 w-4 text-muted-foreground", stat.color)} />
+                    </CardHeader>
+                    <CardContent>
+                        <Skeleton className="h-7 w-12" />
+                    </CardContent>
+                </Card>
             ))}
         </div>
     );

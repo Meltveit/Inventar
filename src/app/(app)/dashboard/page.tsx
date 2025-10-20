@@ -34,39 +34,16 @@ export default function DashboardPage() {
         </div>
         <NotificationGenerator />
       </div>
+        
+      {/* The following components are temporarily disabled as they rely on the old data structure */}
+      {/* We will re-enable them in the next step */}
 
-      <StatsCards userId={user.uid} />
-
+      { user && <StatsCards userId={user.uid} /> }
+      
       <div className="grid gap-8 lg:grid-cols-2">
-        <ExpiringItems userId={user.uid} />
-        <LowStockItems userId={user.uid} />
+        { user && <ExpiringItems userId={user.uid} /> }
+        { user && <LowStockItems userId={user.uid} /> }
       </div>
     </div>
   );
-}
-
-function StatsSkeleton() {
-    return (
-        <div className="grid gap-4 md:grid-cols-4">
-            <Skeleton className="h-[108px]" />
-            <Skeleton className="h-[108px]" />
-            <Skeleton className="h-[108px]" />
-            <Skeleton className="h-[108px]" />
-        </div>
-    )
-}
-
-function TableSkeleton() {
-    return (
-        <div className="rounded-lg border">
-            <div className="p-6">
-                 <Skeleton className="h-6 w-48" />
-            </div>
-            <div className="p-6 pt-0">
-                <Skeleton className="h-12 w-full" />
-                <Skeleton className="h-12 w-full mt-2" />
-                <Skeleton className="h-12 w-full mt-2" />
-            </div>
-        </div>
-    )
 }
