@@ -16,7 +16,7 @@ import {
   collectionGroup,
 } from 'firebase/firestore';
 import { initializeFirebase } from '@/firebase/client-init';
-import type { Product, StockLog, Supplier, Batch, GoodsReceiptFormValues, GoodsReceipt, GoodsReceiptHistory } from '@/lib/types';
+import type { Product, StockLog, Supplier, Batch, GoodsReceiptFormValues, GoodsReceipt, GoodsReceiptHistory, GoodsReceiptItemSnapshot } from '@/lib/types';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { format } from 'date-fns';
@@ -257,7 +257,9 @@ export const getDashboardStats = async (userId: string) => {
     return { totalProducts: 0, expiredBatches: 0, nearExpiryBatches: 0, lowStockProducts: 0 };
 
   try {
-    const [products, batches] = await Promise.all([getProducts(userId), getAllBatches(userId)]);
+    const products = await getProducts(userId);
+    const batches = await getAllBatches(userId);
+    
     const now = new Date();
     const sevenDaysFromNow = new Date();
     sevenDaysFromNow.setDate(now.getDate() + 7);
@@ -268,7 +270,7 @@ export const getDashboardStats = async (userId: string) => {
     
     batches.forEach((batch) => {
         if (!batch || !batch.expirationDate) return;
-        const expDate = (batch.expirationDate as Timestamp).toDate ? (batch.expirationDate as Timestamp).toDate() : batch.expirationDate;
+        const expDate = batch.expirationDate as Date;
         if (expDate < now) {
             expiredBatches++;
         } else if (expDate >= now && expDate <= sevenDaysFromNow) {
@@ -306,7 +308,7 @@ export const getItemsForNotification = async (userId: string) => {
 
         batches.forEach(batch => {
             if (!batch || !batch.expirationDate) return;
-            const expDate = (batch.expirationDate as Timestamp).toDate ? (batch.expirationDate as Timestamp).toDate() : batch.expirationDate;
+            const expDate = batch.expirationDate as Date;
             if (expDate < now) {
                 expiredItems.push(batch);
             } else if (expDate >= now && expDate <= thirtyDaysFromNow) {
@@ -438,6 +440,29 @@ export const getGoodsReceipts = async (userId: string): Promise<GoodsReceiptHist
     }
 }
 
+export const getGoodsReceiptById = async (userId: string, receiptId: string): Promise<GoodsReceipt | null> => {
+    const { firestore: db } = initializeFirebase();
+    if (!userId) return null;
+
+    const receiptRef = doc(db, `users/${userId}/goodsReceipts`, receiptId);
+    
+    try {
+        const docSnap = await getDoc(receiptRef);
+        if (!docSnap.exists()) {
+            return null;
+        }
+        return { id: docSnap.id, ...docSnap.data() } as GoodsReceipt;
+    } catch (serverError) {
+        const permissionError = new FirestorePermissionError({
+            path: receiptRef.path,
+            operation: 'get',
+        });
+        errorEmitter.emit('permission-error', permissionError);
+        throw permissionError;
+    }
+};
+
+
 export const processGoodsReceipt = async (userId: string, receiptData: GoodsReceiptFormValues) => {
     const { firestore: db } = initializeFirebase();
 
@@ -445,8 +470,9 @@ export const processGoodsReceipt = async (userId: string, receiptData: GoodsRece
         const productsColRef = collection(db, `users/${userId}/products`);
         
         // We need all suppliers to get the name for the receipt history
-        const suppliers = await getSuppliers(userId);
-        const supplierMap = new Map(suppliers.map(s => [s.id, s.name]));
+        const suppliersColRef = collection(db, `users/${userId}/suppliers`);
+        const supplierSnapshot = await getDocs(suppliersColRef);
+        const supplierMap = new Map(supplierSnapshot.docs.map(doc => [doc.id, doc.data().name]));
 
         // Create the historical GoodsReceipt document FIRST
         const newReceiptRef = doc(collection(db, `users/${userId}/goodsReceipts`));
@@ -459,7 +485,11 @@ export const processGoodsReceipt = async (userId: string, receiptData: GoodsRece
             supplierName: receiptData.supplierId ? supplierMap.get(receiptData.supplierId) : undefined,
             totalItems: receiptData.items.length,
             totalQuantity: totalQuantity,
-            items: receiptData.items.map(i => ({ productName: i.productName, quantity: i.quantity, expirationDate: i.expirationDate as any })), // Store snapshot
+            items: receiptData.items.map(i => ({ 
+                productName: i.productName, 
+                quantity: i.quantity, 
+                expirationDate: Timestamp.fromDate(i.expirationDate) 
+            }) as GoodsReceiptItemSnapshot),
         };
         transaction.set(newReceiptRef, goodsReceiptDoc);
 

@@ -1,0 +1,144 @@
+
+'use client';
+
+import { useState, useEffect } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import { useUser } from '@/firebase';
+import { getGoodsReceiptById } from '@/lib/firebase/firestore-client';
+import { exportSingleGoodsReceiptToPDF } from '@/lib/pdf-export';
+import type { GoodsReceipt, GoodsReceiptItemSnapshot } from '@/lib/types';
+
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Skeleton } from '@/components/ui/skeleton';
+import { toast } from '@/hooks/use-toast';
+import { Loader2, ArrowLeft, Download } from 'lucide-react';
+import { format } from 'date-fns';
+
+export default function GoodsReceiptDetailPage() {
+    const { user, isUserLoading } = useUser();
+    const router = useRouter();
+    const params = useParams();
+    const receiptId = params.id as string;
+
+    const [receipt, setReceipt] = useState<GoodsReceipt | null>(null);
+    const [isLoading, setIsLoading] = useState(true);
+
+    useEffect(() => {
+        if (user?.uid && receiptId) {
+            setIsLoading(true);
+            getGoodsReceiptById(user.uid, receiptId)
+                .then(data => {
+                    if (data) {
+                        setReceipt(data);
+                    } else {
+                        toast({
+                            title: "Not Found",
+                            description: "The requested goods receipt could not be found.",
+                            variant: "destructive"
+                        });
+                        router.push('/goods-receipt');
+                    }
+                })
+                .catch(error => {
+                    console.error("Error fetching receipt details:", error);
+                    toast({
+                        title: "Error",
+                        description: "Failed to fetch receipt details.",
+                        variant: "destructive"
+                    });
+                })
+                .finally(() => setIsLoading(false));
+        }
+    }, [user, receiptId, router]);
+
+    const handlePdfExport = () => {
+        if (!receipt) return;
+        toast({ title: 'Generating PDF...', description: 'Your PDF will be downloaded shortly.' });
+        exportSingleGoodsReceiptToPDF(receipt);
+    }
+    
+    if (isUserLoading || isLoading) {
+        return (
+            <div className="flex flex-col gap-8">
+                <div className="flex items-center gap-4">
+                    <Skeleton className="h-10 w-10" />
+                    <div className="space-y-2">
+                        <Skeleton className="h-7 w-48" />
+                        <Skeleton className="h-4 w-64" />
+                    </div>
+                </div>
+                 <Skeleton className="h-96 w-full" />
+            </div>
+        )
+    }
+
+    if (!receipt) {
+        // This case is mostly handled by the redirect, but as a fallback
+        return (
+            <div className="flex h-full items-center justify-center">
+                <p>Receipt not found.</p>
+            </div>
+        );
+    }
+
+    const receivedDate = receipt.receivedDate.toDate();
+
+    return (
+        <div className="flex flex-col gap-8">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex items-center gap-4">
+                    <Button variant="outline" size="icon" onClick={() => router.push('/goods-receipt')}>
+                        <ArrowLeft className="h-4 w-4" />
+                    </Button>
+                    <div>
+                        <h1 className="text-3xl font-bold font-headline">Varemottak Detaljer</h1>
+                        <p className="text-muted-foreground">
+                            Mottatt {format(receivedDate, "dd.MM.yyyy")}
+                            {receipt.supplierName && ` fra ${receipt.supplierName}`}
+                        </p>
+                    </div>
+                </div>
+                 <Button onClick={handlePdfExport}>
+                    <Download className="mr-2 h-4 w-4" />
+                    Eksporter til PDF
+                </Button>
+            </div>
+
+            <Card>
+                <CardHeader>
+                    <CardTitle>Mottatte varer</CardTitle>
+                    <CardDescription>
+                        Totalt {receipt.totalItems} produktlinjer med en total kvantitet på {receipt.totalQuantity}.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <div className="border rounded-md">
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>Produktnavn</TableHead>
+                                    <TableHead className="text-right">Kvantitet</TableHead>
+                                    <TableHead className="text-right">Utløpsdato</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {receipt.items.map((item: GoodsReceiptItemSnapshot, index) => (
+                                    <TableRow key={index}>
+                                        <TableCell className="font-medium">{item.productName}</TableCell>
+                                        <TableCell className="text-right">{item.quantity}</TableCell>
+                                        <TableCell className="text-right">
+                                            {format(item.expirationDate.toDate(), "dd.MM.yyyy")}
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    </div>
+                </CardContent>
+            </Card>
+        </div>
+    );
+}
+

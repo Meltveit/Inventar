@@ -12,6 +12,7 @@ import {
   getSortedRowModel,
   useReactTable,
 } from "@tanstack/react-table";
+import { useRouter } from "next/navigation";
 
 import {
   Table,
@@ -23,16 +24,18 @@ import {
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { type GoodsReceiptHistory } from "@/lib/types";
 
 interface DataTableProps<TData, TValue> {
   columns: ColumnDef<TData, TValue>[];
   data: TData[];
 }
 
-export function DataTable<TData, TValue>({
+export function DataTable<TData extends GoodsReceiptHistory, TValue>({
   columns,
   data,
 }: DataTableProps<TData, TValue>) {
+  const router = useRouter();
   const [sorting, setSorting] = React.useState<SortingState>([
     { id: 'receivedDate', desc: true } // Sort by date descending by default
   ]);
@@ -52,6 +55,10 @@ export function DataTable<TData, TValue>({
       globalFilter,
     },
   });
+
+  const handleRowClick = (row: TData) => {
+    router.push(`/goods-receipt/${row.id}`);
+  };
 
   return (
     <div>
@@ -91,6 +98,8 @@ export function DataTable<TData, TValue>({
                 <TableRow
                   key={row.id}
                   data-state={row.getIsSelected() && "selected"}
+                  onClick={() => handleRowClick(row.original)}
+                  className="cursor-pointer"
                 >
                   {row.getVisibleCells().map((cell) => (
                     <TableCell key={cell.id}>
@@ -136,4 +145,3 @@ export function DataTable<TData, TValue>({
     </div>
   );
 }
-

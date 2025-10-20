@@ -65,6 +65,13 @@ export type GoodsReceiptFormValues = {
   items: GoodsReceiptItem[];
 };
 
+// Snapshot of an item in a receipt
+export type GoodsReceiptItemSnapshot = {
+  productName: string;
+  quantity: number;
+  expirationDate: Timestamp;
+}
+
 // Type for the stored GoodsReceipt document
 export type GoodsReceipt = {
   id: string;
@@ -74,7 +81,7 @@ export type GoodsReceipt = {
   receivedDate: Timestamp;
   totalItems: number;
   totalQuantity: number;
-  items: GoodsReceiptItem[]; // A copy of the items for history
+  items: GoodsReceiptItemSnapshot[]; // A copy of the items for history
 };
 
 // Type for displaying history in the table

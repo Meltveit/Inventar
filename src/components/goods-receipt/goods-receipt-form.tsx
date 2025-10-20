@@ -85,11 +85,11 @@ export function GoodsReceiptForm({ isOpen, setIsOpen, userId, onFormSuccess }: G
     });
 
     useEffect(() => {
-        if (userId) {
+        if (userId && isOpen) { // Only fetch when the form is opened
             getSuppliers(userId).then(setSuppliers);
             getProducts(userId).then(setProducts);
         }
-    }, [userId]);
+    }, [userId, isOpen]);
 
     const handleProductSelect = (index: number, productId: string) => {
         const product = products.find(p => p.id === productId);
@@ -149,7 +149,7 @@ export function GoodsReceiptForm({ isOpen, setIsOpen, userId, onFormSuccess }: G
                                             render={({ field }) => (
                                             <FormItem>
                                                 <FormLabel>Leverandør (valgfritt)</FormLabel>
-                                                <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                                <Select onValueChange={field.onChange} value={field.value || ''}>
                                                 <FormControl>
                                                     <SelectTrigger>
                                                     <SelectValue placeholder="Velg en leverandør" />
