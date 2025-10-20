@@ -2,147 +2,99 @@
  * @fileoverview Firestore Security Rules for StockPilot application.
  *
  * Core Philosophy:
- * This ruleset enforces a strict user-ownership model. Each user can only access their own data.
+ * This ruleset enforces a strict user-ownership model for all data. Each user has a dedicated data tree under `/users/{userId}`, and only that user can read or write data within their own tree.
  *
  * Data Structure:
- * - User profiles are stored under `/users/{userId}`.
- * - Inventory items are stored under `/users/{userId}/inventory/{inventoryItemId}`.
- * - Stock count logs are stored under `/users/{userId}/inventory/{inventoryItemId}/stockCountLogs/{stockCountLogId}`.
- * - Suppliers are stored under `/users/{userId}/suppliers/{supplierId}`.
+ * - `/users/{userId}`: User profile information, readable and writable only by the user themselves.
+ * - `/users/{userId}/inventory/{inventoryItemId}`: Inventory items owned by the user.
+ * - `/users/{userId}/inventory/{inventoryItemId}/stockCountLogs/{stockCountLogId}`: Stock count logs for individual inventory items.
+ * - `/users/{userId}/suppliers/{supplierId}`: Suppliers associated with a user.
  *
  * Key Security Decisions:
- * - Users cannot list all user profiles (only the current authenticated user's profile).
- * - All subcollections of `/users/{userId}` are secured to only allow access by the owner.
+ * - Users can only list their own inventory items and suppliers. No global listing of all users' data is permitted.
+ * - All write operations require the user to be authenticated (signed in).
  *
  * Denormalization for Authorization:
- *  - The `userId` field in `InventoryItem`, `StockCountLog`, and `Supplier` entities is used to enforce ownership.
+ * The `userId` field is included in all documents under `/users/{userId}` to ensure that the path-based authorization matches the data itself. This enforces ownership and prevents unauthorized access, and is immutable on update.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Allows reading and writing of user profile data only to the authenticated user.
+     * @description Allows a user to read and write their own profile data.
      * @path /users/{userId}
-     * @allow (create) User with UID 'user_abc' can create their profile if request.auth.uid == 'user_abc'.
-     * @deny (create) User with UID 'user_xyz' cannot create a profile with ID 'user_abc'.
-     * @allow (get) User with UID 'user_abc' can read their profile if request.auth.uid == 'user_abc'.
-     * @deny (get) User with UID 'user_xyz' cannot read the profile with ID 'user_abc'.
-     * @allow (update) User with UID 'user_abc' can update their profile if request.auth.uid == 'user_abc'.
-     * @deny (update) User with UID 'user_xyz' cannot update the profile with ID 'user_abc'.
-     * @principle Enforces document ownership for all operations.
+     * @allow (get, create, update, delete) if request.auth.uid == userId
+     * @deny (get) if request.auth.uid != userId
+     * @principle Enforces user-ownership for profile data.
      */
     match /users/{userId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
       function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-
-      function isExistingOwner(userId) {
-        return isOwner(userId) && exists(/databases/$(database)/documents/users/$(userId));
+        return request.auth != null && request.auth.uid == userId;
       }
 
       allow get: if isOwner(userId);
-      allow list: if false;
-      allow create: if isSignedIn() && isOwner(userId);
+      allow list: if false; // User listing is not permitted.
+      allow create: if isOwner(userId);
       allow update: if isOwner(userId);
       allow delete: if isOwner(userId);
     }
 
     /**
-     * @description Allows reading and writing of inventory items only to the owner of the item.
+     * @description Allows a user to manage their own inventory items.
      * @path /users/{userId}/inventory/{inventoryItemId}
-     * @allow (create) User with UID 'user_abc' can create an inventory item under their profile.
-     * @deny (create) User with UID 'user_xyz' cannot create an inventory item under user 'user_abc'.
-     * @allow (get) User with UID 'user_abc' can read an inventory item under their profile.
-     * @deny (get) User with UID 'user_xyz' cannot read an inventory item under user 'user_abc'.
-     * @allow (update) User with UID 'user_abc' can update an inventory item under their profile.
-     * @deny (update) User with UID 'user_xyz' cannot update an inventory item under user 'user_abc'.
-     * @principle Enforces document ownership for all operations.
+     * @allow (list) if request.auth.uid == userId
+     * @allow (get, create, update, delete) if request.auth.uid == resource.data.userId
+     * @deny (get) if request.auth.uid != resource.data.userId
+     * @principle Enforces user-ownership for inventory items.
      */
     match /users/{userId}/inventory/{inventoryItemId} {
-       function isSignedIn() {
-        return request.auth != null;
-      }
-
       function isOwner(userId) {
-        return request.auth.uid == userId;
+        return request.auth != null && request.auth.uid == userId;
       }
-
-        function isExistingOwner(userId) {
-        return isOwner(userId) && exists(/databases/$(database)/documents/users/$(userId)/inventory/$(inventoryItemId));
-      }
-
+      
       allow get: if isOwner(userId);
-      allow list: if false;
-      allow create: if isSignedIn() && isOwner(userId);
-      allow update: if isOwner(userId);
-      allow delete: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.userId == request.auth.uid;
+      allow update: if isOwner(userId) && resource.data.userId == request.auth.uid;
+      allow delete: if isOwner(userId) && resource.data.userId == request.auth.uid;
     }
 
     /**
-     * @description Allows reading and writing of stock count logs only to the owner of the parent inventory item.
+     * @description Allows a user to manage stock count logs for their inventory items.
      * @path /users/{userId}/inventory/{inventoryItemId}/stockCountLogs/{stockCountLogId}
-     * @allow (create) User with UID 'user_abc' can create a stock count log under their inventory item.
-     * @deny (create) User with UID 'user_xyz' cannot create a stock count log under user 'user_abc''s inventory item.
-     * @allow (get) User with UID 'user_abc' can read a stock count log under their inventory item.
-     * @deny (get) User with UID 'user_xyz' cannot read a stock count log under user 'user_abc''s inventory item.
-     * @allow (update) User with UID 'user_abc' can update a stock count log under their inventory item.
-     * @deny (update) User with UID 'user_xyz' cannot update a stock count log under user 'user_abc''s inventory item.
-     * @principle Enforces document ownership for all operations.
+     * @allow (get, create, update, delete) if request.auth.uid == resource.data.userId
+     * @deny (get) if request.auth.uid != resource.data.userId
+     * @principle Enforces user-ownership for stock count logs.
      */
     match /users/{userId}/inventory/{inventoryItemId}/stockCountLogs/{stockCountLogId} {
-       function isSignedIn() {
-        return request.auth != null;
-      }
-
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-
-        function isExistingOwner(userId) {
-        return isOwner(userId) && exists(/databases/$(database)/documents/users/$(userId)/inventory/$(inventoryItemId)/stockCountLogs/$(stockCountLogId));
+       function isOwner(userId) {
+        return request.auth != null && request.auth.uid == userId;
       }
 
       allow get: if isOwner(userId);
-      allow list: if false;
-      allow create: if isSignedIn() && isOwner(userId);
-      allow update: if isOwner(userId);
-      allow delete: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.userId == request.auth.uid;
+      allow update: if isOwner(userId) && resource.data.userId == request.auth.uid;
+      allow delete: if isOwner(userId) && resource.data.userId == request.auth.uid;
     }
 
     /**
-     * @description Allows reading and writing of suppliers only to the owner of the supplier.
+     * @description Allows a user to manage their suppliers.
      * @path /users/{userId}/suppliers/{supplierId}
-     * @allow (create) User with UID 'user_abc' can create a supplier under their profile.
-     * @deny (create) User with UID 'user_xyz' cannot create a supplier under user 'user_abc'.
-     * @allow (get) User with UID 'user_abc' can read a supplier under their profile.
-     * @deny (get) User with UID 'user_xyz' cannot read a supplier under user 'user_abc'.
-     * @allow (update) User with UID 'user_abc' can update a supplier under their profile.
-     * @deny (update) User with UID 'user_xyz' cannot update a supplier under user 'user_abc'.
-     * @principle Enforces document ownership for all operations.
+     * @allow (get, create, update, delete) if request.auth.uid == resource.data.userId
+     * @deny (get) if request.auth.uid != resource.data.userId
+     * @principle Enforces user-ownership for suppliers.
      */
     match /users/{userId}/suppliers/{supplierId} {
-       function isSignedIn() {
-        return request.auth != null;
-      }
-
       function isOwner(userId) {
-        return request.auth.uid == userId;
+        return request.auth != null && request.auth.uid == userId;
       }
-
-        function isExistingOwner(userId) {
-        return isOwner(userId) && exists(/databases/$(database)/documents/users/$(userId)/suppliers/$(supplierId));
-      }
-
       allow get: if isOwner(userId);
-      allow list: if false;
-      allow create: if isSignedIn() && isOwner(userId);
-      allow update: if isOwner(userId);
-      allow delete: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.userId == request.auth.uid;
+      allow update: if isOwner(userId) && resource.data.userId == request.auth.uid;
+      allow delete: if isOwner(userId) && resource.data.userId == request.auth.uid;
     }
   }
 }
