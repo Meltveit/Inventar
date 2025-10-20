@@ -11,12 +11,12 @@ import {
   writeBatch,
   Timestamp,
   where,
-  collectionGroup,
   runTransaction,
   getDoc,
+  collectionGroup,
 } from 'firebase/firestore';
 import { initializeFirebase } from '@/firebase/client-init';
-import type { Product, StockLog, Supplier, Batch, GoodsReceipt } from '@/lib/types';
+import type { Product, StockLog, Supplier, Batch, GoodsReceiptFormValues, GoodsReceipt, GoodsReceiptHistory } from '@/lib/types';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { format } from 'date-fns';
@@ -29,8 +29,8 @@ export const getProducts = async (userId: string): Promise<Product[]> => {
   const { firestore: db } = initializeFirebase();
   if (!userId) return [];
 
-  const productsCol = collection(db, `users/${userId}/products`);
-  const q = query(productsCol, orderBy('name', 'asc'));
+  const productsColRef = collection(db, `users/${userId}/products`);
+  const q = query(productsColRef, orderBy('name', 'asc'));
 
   try {
     const productSnapshot = await getDocs(q);
@@ -63,6 +63,7 @@ export const getProducts = async (userId: string): Promise<Product[]> => {
     throw permissionError;
   }
 };
+
 
 export const addProduct = (
   userId: string,
@@ -137,7 +138,7 @@ export const getAllBatches = async (userId: string): Promise<Batch[]> => {
         // Using Promise.all to fetch batches for all products concurrently
         const batchPromises = products.map(async (product) => {
             const batchesRef = collection(db, `users/${userId}/products/${product.id}/batches`);
-            const q = query(batchesRef); // Query to satisfy security rules
+            const q = query(batchesRef);
             const batchSnapshot = await getDocs(q);
             return batchSnapshot.docs.map((doc) => {
                 const data = doc.data();
@@ -370,24 +371,16 @@ export const generateBatchNumber = async (userId: string, date: Date): Promise<s
   const dateStr = format(date, 'yyyyMMdd');
   
   try {
-    const products = await getProducts(userId);
-    const existingBatches: string[] = [];
+    const cGroup = collectionGroup(db, 'batches');
+    const q = query(
+        cGroup,
+        where('userId', '==', userId),
+        where('batchNumber', '>=', `${dateStr}-000`),
+        where('batchNumber', '<=', `${dateStr}-999`)
+    );
+    const snapshot = await getDocs(q);
+    const existingBatches = snapshot.docs.map(doc => doc.data().batchNumber as string);
 
-    const batchPromises = products.map(async (product) => {
-        const batchesRef = collection(db, `users/${userId}/products/${product.id}/batches`);
-        const q = query(
-            batchesRef,
-            where('batchNumber', '>=', `${dateStr}-000`),
-            where('batchNumber', '<=', `${dateStr}-999`)
-        );
-        const snapshot = await getDocs(q);
-        snapshot.docs.forEach(doc => {
-            existingBatches.push(doc.data().batchNumber as string);
-        });
-    });
-
-    await Promise.all(batchPromises);
-    
     let maxNum = 0;
     existingBatches.forEach(bn => {
         const numPart = bn.split('-')[1];
@@ -400,7 +393,15 @@ export const generateBatchNumber = async (userId: string, date: Date): Promise<s
     const nextNum = (maxNum + 1).toString().padStart(3, '0');
     return `${dateStr}-${nextNum}`;
   } catch (error) {
-    console.warn("Could not generate sequential batch number due to a query error (likely permissions or missing index). Falling back to timestamp-based number.", error);
+    console.warn("Could not generate sequential batch number due to a query error. Falling back to timestamp-based number.", error);
+    if (error instanceof Error && error.message.includes('permission-denied')) {
+        const permissionError = new FirestorePermissionError({
+            path: `batches (collectionGroup for user ${userId})`,
+            operation: 'list',
+        });
+        errorEmitter.emit('permission-error', permissionError);
+        throw permissionError;
+    }
     return `${dateStr}-${Date.now() % 1000}`;
   }
 };
@@ -408,34 +409,80 @@ export const generateBatchNumber = async (userId: string, date: Date): Promise<s
 
 // --- GOODS RECEIPT ---
 
-export const processGoodsReceipt = async (userId: string, receipt: GoodsReceipt) => {
+export const getGoodsReceipts = async (userId: string): Promise<GoodsReceiptHistory[]> => {
+    const { firestore: db } = initializeFirebase();
+    if (!userId) return [];
+    
+    const receiptsRef = collection(db, `users/${userId}/goodsReceipts`);
+    const q = query(receiptsRef, orderBy('receivedDate', 'desc'));
+
+    try {
+        const snapshot = await getDocs(q);
+        return snapshot.docs.map(doc => {
+            const data = doc.data() as GoodsReceipt;
+            return {
+                id: doc.id,
+                receivedDate: (data.receivedDate as Timestamp).toDate(),
+                supplierName: data.supplierName || 'N/A',
+                totalItems: data.totalItems,
+                totalQuantity: data.totalQuantity
+            }
+        });
+    } catch (serverError) {
+        const permissionError = new FirestorePermissionError({
+            path: `users/${userId}/goodsReceipts`,
+            operation: 'list',
+        });
+        errorEmitter.emit('permission-error', permissionError);
+        throw permissionError;
+    }
+}
+
+export const processGoodsReceipt = async (userId: string, receiptData: GoodsReceiptFormValues) => {
     const { firestore: db } = initializeFirebase();
 
     return runTransaction(db, async (transaction) => {
         const productsColRef = collection(db, `users/${userId}/products`);
-        const allProductsQuery = query(productsColRef);
-        const productSnapshot = await getDocs(allProductsQuery);
-        const existingProducts = productSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Product));
+        
+        // We need all suppliers to get the name for the receipt history
+        const suppliers = await getSuppliers(userId);
+        const supplierMap = new Map(suppliers.map(s => [s.id, s.name]));
 
-        const batchWrite = writeBatch(db);
+        // Create the historical GoodsReceipt document FIRST
+        const newReceiptRef = doc(collection(db, `users/${userId}/goodsReceipts`));
+        const totalQuantity = receiptData.items.reduce((sum, item) => sum + item.quantity, 0);
+        
+        const goodsReceiptDoc: Omit<GoodsReceipt, 'id'> = {
+            userId,
+            receivedDate: Timestamp.fromDate(receiptData.receivedDate),
+            supplierId: receiptData.supplierId,
+            supplierName: receiptData.supplierId ? supplierMap.get(receiptData.supplierId) : undefined,
+            totalItems: receiptData.items.length,
+            totalQuantity: totalQuantity,
+            items: receiptData.items.map(i => ({ productName: i.productName, quantity: i.quantity, expirationDate: i.expirationDate as any })), // Store snapshot
+        };
+        transaction.set(newReceiptRef, goodsReceiptDoc);
 
-        for (const item of receipt.items) {
+
+        for (const item of receiptData.items) {
             let productId = item.productId;
 
             // 1. Find or create product
             if (item.isNewProduct || !productId) {
-                const existingProduct = existingProducts.find(p => p.name.toLowerCase() === item.productName.toLowerCase());
-                if (existingProduct) {
-                    productId = existingProduct.id;
+                const q = query(productsColRef, where("name", "==", item.productName));
+                const existingProductSnapshot = await getDocs(q); // Use getDocs inside transaction
+                
+                if (!existingProductSnapshot.empty) {
+                    productId = existingProductSnapshot.docs[0].id;
                 } else {
                     const newProductRef = doc(productsColRef);
                     const newProductData = {
                         userId: userId,
                         name: item.productName,
                         category: item.category || "Uncategorized",
-                        supplierId: receipt.supplierId === 'none' ? undefined : receipt.supplierId,
+                        supplierId: receiptData.supplierId === 'none' ? undefined : receiptData.supplierId,
                     };
-                    batchWrite.set(newProductRef, newProductData);
+                    transaction.set(newProductRef, newProductData);
                     productId = newProductRef.id;
                 }
             }
@@ -444,8 +491,8 @@ export const processGoodsReceipt = async (userId: string, receipt: GoodsReceipt)
                 throw new Error(`Could not find or create product: ${item.productName}`);
             }
 
-            // 2. Generate batch number (using the existing utility function)
-            const batchNumber = await generateBatchNumber(userId, receipt.receivedDate);
+            // 2. Generate batch number
+            const batchNumber = await generateBatchNumber(userId, receiptData.receivedDate);
 
             // 3. Create batch document
             const batchRef = doc(collection(db, `users/${userId}/products/${productId}/batches`));
@@ -455,22 +502,16 @@ export const processGoodsReceipt = async (userId: string, receipt: GoodsReceipt)
                 batchNumber,
                 quantity: item.quantity,
                 expirationDate: Timestamp.fromDate(item.expirationDate),
-                receivedDate: Timestamp.fromDate(receipt.receivedDate),
+                receivedDate: Timestamp.fromDate(receiptData.receivedDate),
             };
-            batchWrite.set(batchRef, batchData);
+            transaction.set(batchRef, batchData);
         }
-
-        // Commit the batch
-        await batchWrite.commit();
     }).catch(error => {
-        // Handle transaction errors
         console.error("Transaction failed: ", error);
-
-        // Re-throw a more specific error or a permission error if applicable
         const permissionError = new FirestorePermissionError({
             path: `users/${userId} (Transaction)`,
             operation: 'write',
-            requestResourceData: receipt,
+            requestResourceData: receiptData,
         });
         errorEmitter.emit('permission-error', permissionError);
         throw permissionError;

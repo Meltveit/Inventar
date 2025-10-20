@@ -5,7 +5,6 @@ import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useState, useEffect, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
 import { format } from 'date-fns';
 
 import { Button } from "@/components/ui/button";
@@ -25,12 +24,20 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetFooter,
+  SheetClose,
+} from "@/components/ui/sheet";
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
 import { Card, CardContent } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
 import { useToast } from "@/hooks/use-toast";
-import type { Product, Supplier, GoodsReceiptItem } from "@/lib/types";
+import type { Product, Supplier, GoodsReceiptFormValues } from "@/lib/types";
 import { getSuppliers, getProducts, processGoodsReceipt } from "@/lib/firebase/firestore-client";
 import { Loader2, PlusCircle, Trash2, CalendarIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -51,11 +58,14 @@ const formSchema = z.object({
   items: z.array(goodsReceiptItemSchema).min(1, "You must add at least one item."),
 });
 
-type GoodsReceiptFormValues = z.infer<typeof formSchema>;
+type GoodsReceiptFormProps = {
+  isOpen: boolean;
+  setIsOpen: (isOpen: boolean) => void;
+  userId: string;
+  onFormSuccess: () => Promise<void>;
+};
 
-
-export function GoodsReceiptForm({ userId }: { userId: string}) {
-    const router = useRouter();
+export function GoodsReceiptForm({ isOpen, setIsOpen, userId, onFormSuccess }: GoodsReceiptFormProps) {
     const { toast } = useToast();
     const [isPending, startTransition] = useTransition();
     const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -101,9 +111,11 @@ export function GoodsReceiptForm({ userId }: { userId: string}) {
                 await processGoodsReceipt(userId, values);
                 toast({
                     title: "Varemottak registrert!",
-                    description: "Nye batcher har blitt lagt til i inventaret.",
+                    description: "Ny historikk og nye batcher har blitt lagt til.",
                 });
-                router.push('/inventory');
+                await onFormSuccess();
+                setIsOpen(false);
+                form.reset({ receivedDate: new Date(), items: [] });
             } catch (error) {
                  console.error("Error processing goods receipt: ", error);
                  toast({
@@ -116,222 +128,234 @@ export function GoodsReceiptForm({ userId }: { userId: string}) {
     }
 
     return (
-        <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
-                <Card>
-                    <CardContent className="p-6 space-y-6">
-                        <div className="grid md:grid-cols-2 gap-6">
-                            <FormField
-                                control={form.control}
-                                name="supplierId"
-                                render={({ field }) => (
-                                <FormItem>
-                                    <FormLabel>Leverandør (valgfritt)</FormLabel>
-                                    <Select onValueChange={field.onChange} defaultValue={field.value}>
-                                    <FormControl>
-                                        <SelectTrigger>
-                                        <SelectValue placeholder="Velg en leverandør" />
-                                        </SelectTrigger>
-                                    </FormControl>
-                                    <SelectContent>
-                                        <SelectItem value="none">Ingen</SelectItem>
-                                        {suppliers.map(supplier => (
-                                            <SelectItem key={supplier.id} value={supplier.id}>
-                                                {supplier.name}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                    </Select>
-                                    <FormMessage />
-                                </FormItem>
-                                )}
-                            />
-                             <FormField
-                                control={form.control}
-                                name="receivedDate"
-                                render={({ field }) => (
-                                    <FormItem className="flex flex-col">
-                                    <FormLabel>Mottaksdato</FormLabel>
-                                    <Popover>
-                                        <PopoverTrigger asChild>
-                                        <FormControl>
-                                            <Button
-                                            variant={"outline"}
-                                            className={cn(
-                                                "w-full pl-3 text-left font-normal",
-                                                !field.value && "text-muted-foreground"
-                                            )}
-                                            >
-                                            {field.value ? (
-                                                format(field.value, "PPP")
-                                            ) : (
-                                                <span>Velg en dato</span>
-                                            )}
-                                            <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
-                                            </Button>
-                                        </FormControl>
-                                        </PopoverTrigger>
-                                        <PopoverContent className="w-auto p-0" align="start">
-                                        <Calendar
-                                            mode="single"
-                                            selected={field.value}
-                                            onSelect={field.onChange}
-                                            disabled={(date) =>
-                                                date > new Date() || date < new Date("1900-01-01")
-                                            }
-                                            initialFocus
-                                        />
-                                        </PopoverContent>
-                                    </Popover>
-                                    <FormMessage />
-                                    </FormItem>
-                                )}
-                            />
-                        </div>
-                    </CardContent>
-                </Card>
-                
-                <Separator />
-
-                <div>
-                    <h3 className="text-xl font-semibold mb-4">Varer</h3>
-                    <div className="space-y-6">
-                        {fields.map((field, index) => (
-                            <Card key={field.id} className="relative p-6">
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    className="absolute top-2 right-2 text-muted-foreground hover:text-destructive"
-                                    onClick={() => remove(index)}
-                                >
-                                    <Trash2 className="h-4 w-4" />
-                                </Button>
-                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                                     <FormField
-                                        control={form.control}
-                                        name={`items.${index}.productName`}
-                                        render={({ field: nameField }) => (
-                                            <FormItem className="md:col-span-2 lg:col-span-1">
-                                                <FormLabel>Produkt</FormLabel>
-                                                <div className="flex gap-2">
-                                                     <Select onValueChange={(value) => handleProductSelect(index, value)}>
-                                                        <SelectTrigger>
-                                                            <SelectValue placeholder="Velg produkt..." />
-                                                        </SelectTrigger>
-                                                        <SelectContent>
-                                                            {products.map((product) => (
-                                                                <SelectItem key={product.id} value={product.id}>{product.name}</SelectItem>
-                                                            ))}
-                                                        </SelectContent>
-                                                    </Select>
-                                                </div>
-                                                <Input 
-                                                    {...nameField}
-                                                    placeholder="...eller skriv nytt produktnavn"
-                                                    onChange={(e) => {
-                                                        nameField.onChange(e.target.value);
-                                                        update(index, { ...fields[index], isNewProduct: true, productId: undefined });
-                                                    }}
-                                                    className="mt-2"
-                                                />
-                                                <FormMessage />
-                                            </FormItem>
-                                        )}
-                                    />
-
-                                    {form.watch(`items.${index}.isNewProduct`) && (
+        <Sheet open={isOpen} onOpenChange={setIsOpen}>
+            <SheetContent className="sm:max-w-2xl">
+                <Form {...form}>
+                    <form onSubmit={form.handleSubmit(onSubmit)} className="flex h-full flex-col">
+                        <SheetHeader>
+                            <SheetTitle>Registrer Varemottak</SheetTitle>
+                            <SheetDescription>
+                                Registrer nye varer og batcher i systemet.
+                            </SheetDescription>
+                        </SheetHeader>
+                        
+                        <div className="flex-1 space-y-6 py-6 overflow-y-auto pr-6">
+                            <Card>
+                                <CardContent className="p-6 space-y-6">
+                                    <div className="grid md:grid-cols-2 gap-6">
                                         <FormField
                                             control={form.control}
-                                            name={`items.${index}.category`}
+                                            name="supplierId"
                                             render={({ field }) => (
-                                                <FormItem>
-                                                    <FormLabel>Kategori (for nytt produkt)</FormLabel>
+                                            <FormItem>
+                                                <FormLabel>Leverandør (valgfritt)</FormLabel>
+                                                <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                                <FormControl>
+                                                    <SelectTrigger>
+                                                    <SelectValue placeholder="Velg en leverandør" />
+                                                    </SelectTrigger>
+                                                </FormControl>
+                                                <SelectContent>
+                                                    <SelectItem value="none">Ingen</SelectItem>
+                                                    {suppliers.map(supplier => (
+                                                        <SelectItem key={supplier.id} value={supplier.id}>
+                                                            {supplier.name}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                                </Select>
+                                                <FormMessage />
+                                            </FormItem>
+                                            )}
+                                        />
+                                        <FormField
+                                            control={form.control}
+                                            name="receivedDate"
+                                            render={({ field }) => (
+                                                <FormItem className="flex flex-col">
+                                                <FormLabel>Mottaksdato</FormLabel>
+                                                <Popover>
+                                                    <PopoverTrigger asChild>
                                                     <FormControl>
-                                                        <Input placeholder="f.eks. Frukt" {...field} />
+                                                        <Button
+                                                        variant={"outline"}
+                                                        className={cn(
+                                                            "w-full pl-3 text-left font-normal",
+                                                            !field.value && "text-muted-foreground"
+                                                        )}
+                                                        >
+                                                        {field.value ? (
+                                                            format(field.value, "PPP")
+                                                        ) : (
+                                                            <span>Velg en dato</span>
+                                                        )}
+                                                        <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
+                                                        </Button>
                                                     </FormControl>
-                                                    <FormMessage />
+                                                    </PopoverTrigger>
+                                                    <PopoverContent className="w-auto p-0" align="start">
+                                                    <Calendar
+                                                        mode="single"
+                                                        selected={field.value}
+                                                        onSelect={field.onChange}
+                                                        disabled={(date) =>
+                                                            date > new Date() || date < new Date("1900-01-01")
+                                                        }
+                                                        initialFocus
+                                                    />
+                                                    </PopoverContent>
+                                                </Popover>
+                                                <FormMessage />
                                                 </FormItem>
                                             )}
                                         />
-                                    )}
-
-                                    <FormField
-                                        control={form.control}
-                                        name={`items.${index}.quantity`}
-                                        render={({ field }) => (
-                                        <FormItem>
-                                            <FormLabel>Kvantitet</FormLabel>
-                                            <FormControl>
-                                                <Input type="number" placeholder="0" {...field} />
-                                            </FormControl>
-                                            <FormMessage />
-                                        </FormItem>
-                                        )}
-                                    />
-                                    <FormField
-                                        control={form.control}
-                                        name={`items.${index}.expirationDate`}
-                                        render={({ field }) => (
-                                        <FormItem className="flex flex-col">
-                                            <FormLabel>Utløpsdato</FormLabel>
-                                             <Popover>
-                                                <PopoverTrigger asChild>
-                                                <FormControl>
-                                                    <Button
-                                                    variant={"outline"}
-                                                    className={cn(
-                                                        "w-full pl-3 text-left font-normal",
-                                                        !field.value && "text-muted-foreground"
-                                                    )}
-                                                    >
-                                                    {field.value ? (
-                                                        format(field.value, "PPP")
-                                                    ) : (
-                                                        <span>Velg en dato</span>
-                                                    )}
-                                                    <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
-                                                    </Button>
-                                                </FormControl>
-                                                </PopoverTrigger>
-                                                <PopoverContent className="w-auto p-0" align="start">
-                                                <Calendar
-                                                    mode="single"
-                                                    selected={field.value}
-                                                    onSelect={field.onChange}
-                                                    initialFocus
-                                                />
-                                                </PopoverContent>
-                                            </Popover>
-                                            <FormMessage />
-                                        </FormItem>
-                                        )}
-                                    />
-
-                                </div>
+                                    </div>
+                                </CardContent>
                             </Card>
-                        ))}
-                    </div>
-                     <FormMessage>{form.formState.errors.items?.message}</FormMessage>
-                </div>
-                
-                <div className="flex items-center justify-between mt-6">
-                    <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => append({ productName: '', quantity: 1, expirationDate: new Date(), isNewProduct: true })}
-                    >
-                        <PlusCircle className="mr-2 h-4 w-4" />
-                        Legg til produkt
-                    </Button>
+                            
+                            <div>
+                                <h3 className="text-lg font-semibold mb-2">Varer</h3>
+                                <div className="space-y-4">
+                                    {fields.map((field, index) => (
+                                        <Card key={field.id} className="relative p-4">
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="icon"
+                                                className="absolute top-1 right-1 h-6 w-6 text-muted-foreground hover:text-destructive"
+                                                onClick={() => remove(index)}
+                                            >
+                                                <Trash2 className="h-4 w-4" />
+                                            </Button>
+                                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                                                <FormField
+                                                    control={form.control}
+                                                    name={`items.${index}.productName`}
+                                                    render={({ field: nameField }) => (
+                                                        <FormItem className="md:col-span-2 lg:col-span-1">
+                                                            <FormLabel>Produkt</FormLabel>
+                                                            <div className="flex gap-2">
+                                                                <Select onValueChange={(value) => handleProductSelect(index, value)}>
+                                                                    <SelectTrigger>
+                                                                        <SelectValue placeholder="Velg produkt..." />
+                                                                    </SelectTrigger>
+                                                                    <SelectContent>
+                                                                        {products.map((product) => (
+                                                                            <SelectItem key={product.id} value={product.id}>{product.name}</SelectItem>
+                                                                        ))}
+                                                                    </SelectContent>
+                                                                </Select>
+                                                            </div>
+                                                            <Input 
+                                                                {...nameField}
+                                                                placeholder="...eller skriv nytt produktnavn"
+                                                                onChange={(e) => {
+                                                                    nameField.onChange(e.target.value);
+                                                                    update(index, { ...fields[index], isNewProduct: true, productId: undefined });
+                                                                }}
+                                                                className="mt-2"
+                                                            />
+                                                            <FormMessage />
+                                                        </FormItem>
+                                                    )}
+                                                />
 
-                    <Button type="submit" disabled={isPending} className="bg-accent hover:bg-accent/90">
-                        {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                        Registrer varemottak
-                    </Button>
-                </div>
-            </form>
-        </Form>
+                                                {form.watch(`items.${index}.isNewProduct`) && (
+                                                    <FormField
+                                                        control={form.control}
+                                                        name={`items.${index}.category`}
+                                                        render={({ field }) => (
+                                                            <FormItem>
+                                                                <FormLabel>Kategori (nytt produkt)</FormLabel>
+                                                                <FormControl>
+                                                                    <Input placeholder="f.eks. Frukt" {...field} />
+                                                                </FormControl>
+                                                                <FormMessage />
+                                                            </FormItem>
+                                                        )}
+                                                    />
+                                                )}
+
+                                                <FormField
+                                                    control={form.control}
+                                                    name={`items.${index}.quantity`}
+                                                    render={({ field }) => (
+                                                    <FormItem>
+                                                        <FormLabel>Kvantitet</FormLabel>
+                                                        <FormControl>
+                                                            <Input type="number" placeholder="0" {...field} />
+                                                        </FormControl>
+                                                        <FormMessage />
+                                                    </FormItem>
+                                                    )}
+                                                />
+                                                <FormField
+                                                    control={form.control}
+                                                    name={`items.${index}.expirationDate`}
+                                                    render={({ field }) => (
+                                                    <FormItem className="flex flex-col">
+                                                        <FormLabel>Utløpsdato</FormLabel>
+                                                        <Popover>
+                                                            <PopoverTrigger asChild>
+                                                            <FormControl>
+                                                                <Button
+                                                                variant={"outline"}
+                                                                className={cn(
+                                                                    "w-full pl-3 text-left font-normal",
+                                                                    !field.value && "text-muted-foreground"
+                                                                )}
+                                                                >
+                                                                {field.value ? (
+                                                                    format(field.value, "PPP")
+                                                                ) : (
+                                                                    <span>Velg en dato</span>
+                                                                )}
+                                                                <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
+                                                                </Button>
+                                                            </FormControl>
+                                                            </PopoverTrigger>
+                                                            <PopoverContent className="w-auto p-0" align="start">
+                                                            <Calendar
+                                                                mode="single"
+                                                                selected={field.value}
+                                                                onSelect={field.onChange}
+                                                                initialFocus
+                                                            />
+                                                            </PopoverContent>
+                                                        </Popover>
+                                                        <FormMessage />
+                                                    </FormItem>
+                                                    )}
+                                                />
+                                            </div>
+                                        </Card>
+                                    ))}
+                                </div>
+                                <FormMessage>{form.formState.errors.items?.message}</FormMessage>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    className="mt-4"
+                                    onClick={() => append({ productName: '', quantity: 1, expirationDate: new Date(), isNewProduct: true })}
+                                >
+                                    <PlusCircle className="mr-2 h-4 w-4" />
+                                    Legg til produkt
+                                </Button>
+                            </div>
+                        </div>
+                        
+                        <SheetFooter className="mt-auto pt-4 border-t">
+                            <SheetClose asChild>
+                                <Button type="button" variant="outline">Avbryt</Button>
+                            </SheetClose>
+                            <Button type="submit" disabled={isPending} className="bg-accent hover:bg-accent/90">
+                                {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                Registrer varemottak
+                            </Button>
+                        </SheetFooter>
+                    </form>
+                </Form>
+            </SheetContent>
+        </Sheet>
     );
 }
-

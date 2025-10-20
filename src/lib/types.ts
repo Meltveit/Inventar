@@ -1,3 +1,4 @@
+
 import type { Timestamp } from "firebase/firestore";
 
 export type UserProfile = {
@@ -50,16 +51,37 @@ export type Supplier = {
 
 // Types for the Goods Receipt Form
 export type GoodsReceiptItem = {
-  productId?: string;  // If existing product
+  productId?: string;
   productName: string;
-  category?: string;   // Only for new products
+  isNewProduct?: boolean;
+  category?: string;
   quantity: number;
   expirationDate: Date;
-  isNewProduct?: boolean;
 };
 
-export type GoodsReceipt = {
+export type GoodsReceiptFormValues = {
   supplierId?: string;
   receivedDate: Date;
   items: GoodsReceiptItem[];
 };
+
+// Type for the stored GoodsReceipt document
+export type GoodsReceipt = {
+  id: string;
+  userId: string;
+  supplierId?: string;
+  supplierName?: string; // Denormalized for display
+  receivedDate: Timestamp;
+  totalItems: number;
+  totalQuantity: number;
+  items: GoodsReceiptItem[]; // A copy of the items for history
+};
+
+// Type for displaying history in the table
+export type GoodsReceiptHistory = {
+    id: string;
+    receivedDate: Date;
+    supplierName: string;
+    totalItems: number;
+    totalQuantity: number;
+}

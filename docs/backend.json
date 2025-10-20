@@ -158,6 +158,51 @@
         }
       },
       "required": ["userId", "name", "email"]
+    },
+    "GoodsReceipt": {
+      "title": "GoodsReceipt",
+      "type": "object",
+      "description": "Represents a historical record of a single goods receipt event.",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "The UID of the user who performed the receipt."
+        },
+        "supplierId": {
+          "type": "string",
+          "description": "ID of the supplier, if any."
+        },
+        "supplierName": {
+          "type": "string",
+          "description": "Denormalized name of the supplier for display."
+        },
+        "receivedDate": {
+          "type": "string",
+          "format": "date-time",
+          "description": "The date the goods were received."
+        },
+        "totalItems": {
+            "type": "number",
+            "description": "The number of distinct product lines in the receipt."
+        },
+        "totalQuantity": {
+            "type": "number",
+            "description": "The total number of individual units received."
+        },
+        "items": {
+          "type": "array",
+          "description": "A snapshot of the items that were received.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "productName": {"type": "string"},
+              "quantity": {"type": "number"},
+              "expirationDate": {"type": "string", "format": "date-time"}
+            }
+          }
+        }
+      },
+      "required": ["userId", "receivedDate", "totalItems", "totalQuantity", "items"]
     }
   },
   "auth": {
@@ -185,6 +230,10 @@
     "/users/{userId}/suppliers/{supplierId}": {
       "schema": { "$ref": "#/entities/Supplier" },
       "description": "Stores suppliers for a specific user."
+    },
+    "/users/{userId}/goodsReceipts/{goodsReceiptId}": {
+        "schema": { "$ref": "#/entities/GoodsReceipt" },
+        "description": "Stores a historical log of all goods receipts for a user."
     }
   }
 }
