@@ -115,6 +115,7 @@ export function ItemForm({ isOpen, setIsOpen, item, onFormSuccess }: ItemFormPro
     startTransition(async () => {
         const data = {
             ...values,
+            supplierId: values.supplierId === "none" ? "" : values.supplierId, // Handle 'none' value
             expirationDate: new Date(values.expirationDate),
         };
 
@@ -203,14 +204,14 @@ export function ItemForm({ isOpen, setIsOpen, item, onFormSuccess }: ItemFormPro
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Supplier (Optional)</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                    <Select onValueChange={field.onChange} value={field.value || ""}>
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue placeholder="Select a supplier" />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="">None</SelectItem>
+                        <SelectItem value="none">None</SelectItem>
                         {suppliers.map(supplier => (
                             <SelectItem key={supplier.id} value={supplier.id}>
                                 {supplier.name}
