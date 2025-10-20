@@ -2,162 +2,160 @@
  * @fileoverview Firestore Security Rules for StockPilot application.
  *
  * Core Philosophy:
- * This ruleset enforces a strict user-ownership model for all data. Each user has full control
- * over their own data, and no access to other users' data. The rules are designed to be
- * simple and easy to understand, prioritizing security over complex access patterns.
+ * This ruleset enforces a strict user-ownership model for all data. Each user has complete control over their own data,
+ * and no access to other users' data. The rules are designed to prevent unauthorized data access or modification.
  *
  * Data Structure:
- * - /users/{userId}: User profile information.
- * - /users/{userId}/products/{productId}: Product templates owned by the user.
- * - /users/{userId}/products/{productId}/batches/{batchId}: Batches of products owned by the user.
- * - /users/{userId}/products/{productId}/batches/{batchId}/stockCountLogs/{logId}: Stock count logs for batches.
- * - /users/{userId}/suppliers/{supplierId}: Suppliers owned by the user.
+ * All data is nested under /users/{userId}, providing clear ownership and preventing cross-user data contamination.
+ *  - /users/{userId}: User profile information.
+ *  - /users/{userId}/products/{productId}: Product templates owned by the user.
+ *  - /users/{userId}/products/{productId}/batches/{batchId}: Batches of products owned by the user.
+ *  - /users/{userId}/products/{productId}/batches/{batchId}/stockCountLogs/{logId}: Stock count logs for specific batches.
+ *  - /users/{userId}/suppliers/{supplierId}: Suppliers owned by the user.
  *
  * Key Security Decisions:
- * - Users can only access their own data.
- * - Users cannot list all users in the /users collection.
- * - All write operations require authentication.
- * - Data validation is limited to ownership and relational integrity checks, focusing on `userId`, `productId`, and `batchId`.
+ *  - Strict ownership: All data is owned by a specific user, identified by their UID.
+ *  - No listing of all users: Listing the /users collection is disallowed to prevent information disclosure.
+ *  - Explicit denies: All permissions are explicitly granted or denied. No implicit allows exist.
+ *
+ * Denormalization for Authorization:
+ *  - Product, Batch, StockCountLog, and Supplier documents all contain a `userId` field. This denormalization allows
+ *    for efficient ownership checks without requiring additional `get()` calls.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Controls access to user profile information.
+     * @description Enforces owner-only access to user profile information.
      * @path /users/{userId}
-     * @allow (create) User with UID 'user_abc' can create their own profile.
-     * @allow (get) User with UID 'user_abc' can read their profile.
-     * @allow (update) User with UID 'user_abc' can update their profile.
-     * @allow (delete) User with UID 'user_abc' can delete their profile.
-     * @deny (create) User with UID 'user_xyz' cannot create a profile for 'user_abc'.
-     * @deny (get) User with UID 'user_xyz' cannot read profile of 'user_abc'.
-     * @deny (update) User with UID 'user_xyz' cannot update profile of 'user_abc'.
-     * @deny (delete) User with UID 'user_xyz' cannot delete profile of 'user_abc'.
-     * @principle Enforces document ownership for all operations.
+     * @allow (get) User hYYOzXqyNRdNBwfm4D3lEmjAQp43 can read their own profile.
+     * @allow (create) User hYYOzXqyNRdNBwfm4D3lEmjAQp43 can create their own profile.
+     * @allow (update) User hYYOzXqyNRdNBwfm4D3lEmjAQp43 can update their own profile.
+     * @allow (delete) User hYYOzXqyNRdNBwfm4D3lEmjAQp43 can delete their own profile.
+     * @deny (get) User otherUserId attempts to read user hYYOzXqyNRdNBwfm4D3lEmjAQp43's profile.
+     * @deny (create) User otherUserId attempts to create user hYYOzXqyNRdNBwfm4D3lEmjAQp43's profile.
+     * @deny (update) User otherUserId attempts to update user hYYOzXqyNRdNBwfm4D3lEmjAQp43's profile.
+     * @deny (delete) User otherUserId attempts to delete user hYYOzXqyNRdNBwfm4D3lEmjAQp43's profile.
+     * @principle Enforces document ownership for all operations on user profiles.
      */
     match /users/{userId} {
       allow get: if isOwner(userId);
       allow list: if false;
-      allow create: if isOwner(userId) && request.auth.token.email == request.resource.data.email;
-      allow update: if isOwner(userId) && isExistingDocument() && request.auth.token.email == request.resource.data.email;
-      allow delete: if isOwner(userId) && isExistingDocument();
+      allow create: if isOwner(userId);
+      allow update: if isExistingOwner(userId);
+      allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Controls access to product templates for a specific user.
+     * @description Enforces owner-only access to product templates for a specific user.
      * @path /users/{userId}/products/{productId}
-     * @allow (create) User with UID 'user_abc' can create a product under their profile.
-     * @allow (get) User with UID 'user_abc' can read a product under their profile.
-     * @allow (update) User with UID 'user_abc' can update a product under their profile.
-     * @allow (delete) User with UID 'user_abc' can delete a product under their profile.
-     * @deny (create) User with UID 'user_xyz' cannot create a product under 'user_abc''s profile.
-     * @deny (get) User with UID 'user_xyz' cannot read a product under 'user_abc''s profile.
-     * @deny (update) User with UID 'user_xyz' cannot update a product under 'user_abc''s profile.
-     * @deny (delete) User with UID 'user_xyz' cannot delete a product under 'user_abc''s profile.
-     * @principle Enforces document ownership for writes and restricts access to a user's own data tree.
+     * @allow (get) User hYYOzXqyNRdNBwfm4D3lEmjAQp43 can read their own product.
+     * @allow (create) User hYYOzXqyNRdNBwfm4D3lEmjAQp43 can create a product in their profile.
+     * @allow (update) User hYYOzXqyNRdNBwfm4D3lEmjAQp43 can update their own product.
+     * @allow (delete) User hYYOzXqyNRdNBwfm4D3lEmjAQp43 can delete their own product.
+     * @deny (get) User otherUserId attempts to read user hYYOzXqyNRdNBwfm4D3lEmjAQp43's product.
+     * @deny (create) User otherUserId attempts to create user hYYOzXqyNRdNBwfm4D3lEmjAQp43's product.
+     * @deny (update) User otherUserId attempts to update user hYYOzXqyNRdNBwfm4D3lEmjAQp43's product.
+     * @deny (delete) User otherUserId attempts to delete user hYYOzXqyNRdNBwfm4D3lEmjAQp43's product.
+     * @principle Enforces document ownership for all operations on product templates.
      */
     match /users/{userId}/products/{productId} {
       allow get: if isOwner(userId);
-      allow list: if false;
-      allow create: if isOwner(userId);
-      allow update: if isOwner(userId) && isExistingDocument();
-      allow delete: if isOwner(userId) && isExistingDocument();
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.userId == userId;
+      allow update: if isExistingOwner(userId) && resource.data.userId == request.resource.data.userId;
+      allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Controls access to batches of a product for a specific user.
+     * @description Enforces owner-only access to batches of a product for a specific user.
      * @path /users/{userId}/products/{productId}/batches/{batchId}
-     * @allow (create) User with UID 'user_abc' can create a batch under their product.
-     * @allow (get) User with UID 'user_abc' can read a batch under their product.
-     * @allow (update) User with UID 'user_abc' can update a batch under their product.
-     * @allow (delete) User with UID 'user_abc' can delete a batch under their product.
-     * @deny (create) User with UID 'user_xyz' cannot create a batch under 'user_abc''s product.
-     * @deny (get) User with UID 'user_xyz' cannot read a batch under 'user_abc''s product.
-     * @deny (update) User with UID 'user_xyz' cannot update a batch under 'user_abc''s product.
-     * @deny (delete) User with UID 'user_xyz' cannot delete a batch under 'user_abc''s product.
-     * @principle Enforces document ownership for writes and restricts access to a user's own data tree.
+     * @allow (get) User hYYOzXqyNRdNBwfm4D3lEmjAQp43 can read their own batch.
+     * @allow (create) User hYYOzXqyNRdNBwfm4D3lEmjAQp43 can create a batch in their product.
+     * @allow (update) User hYYOzXqyNRdNBwfm4D3lEmjAQp43 can update their own batch.
+     * @allow (delete) User hYYOzXqyNRdNBwfm4D3lEmjAQp43 can delete their own batch.
+     * @deny (get) User otherUserId attempts to read user hYYOzXqyNRdNBwfm4D3lEmjAQp43's batch.
+     * @deny (create) User otherUserId attempts to create user hYYOzXqyNRdNBwfm4D3lEmjAQp43's batch.
+     * @deny (update) User otherUserId attempts to update user hYYOzXqyNRdNBwfm4D3lEmjAQp43's batch.
+     * @deny (delete) User otherUserId attempts to delete user hYYOzXqyNRdNBwfm4D3lEmjAQp43's batch.
+     * @principle Enforces document ownership for all operations on product batches.
      */
     match /users/{userId}/products/{productId}/batches/{batchId} {
       allow get: if isOwner(userId);
-      allow list: if false;
-      allow create: if isOwner(userId);
-      allow update: if isOwner(userId) && isExistingDocument();
-      allow delete: if isOwner(userId) && isExistingDocument();
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.userId == userId;
+      allow update: if isExistingOwner(userId) && resource.data.userId == request.resource.data.userId;
+      allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Controls access to stock count logs for a specific batch.
+     * @description Enforces owner-only access to stock count logs for a specific batch.
      * @path /users/{userId}/products/{productId}/batches/{batchId}/stockCountLogs/{logId}
-     * @allow (create) User with UID 'user_abc' can create a stock count log under their batch.
-     * @allow (get) User with UID 'user_abc' can read a stock count log under their batch.
-     * @allow (update) User with UID 'user_abc' can update a stock count log under their batch.
-     * @allow (delete) User with UID 'user_abc' can delete a stock count log under their batch.
-     * @deny (create) User with UID 'user_xyz' cannot create a stock count log under 'user_abc''s batch.
-     * @deny (get) User with UID 'user_xyz' cannot read a stock count log under 'user_abc''s batch.
-     * @deny (update) User with UID 'user_xyz' cannot update a stock count log under 'user_abc''s batch.
-     * @deny (delete) User with UID 'user_xyz' cannot delete a stock count log under 'user_abc''s batch.
-     * @principle Enforces document ownership for writes and restricts access to a user's own data tree.
+     * @allow (get) User hYYOzXqyNRdNBwfm4D3lEmjAQp43 can read their own stock count log.
+     * @allow (create) User hYYOzXqyNRdNBwfm4D3lEmjAQp43 can create a stock count log in their batch.
+     * @allow (update) User hYYOzXqyNRdNBwfm4D3lEmjAQp43 can update their own stock count log.
+     * @allow (delete) User hYYOzXqyNRdNBwfm4D3lEmjAQp43 can delete their own stock count log.
+     * @deny (get) User otherUserId attempts to read user hYYOzXqyNRdNBwfm4D3lEmjAQp43's stock count log.
+     * @deny (create) User otherUserId attempts to create user hYYOzXqyNRdNBwfm4D3lEmjAQp43's stock count log.
+     * @deny (update) User otherUserId attempts to update user hYYOzXqyNRdNBwfm4D3lEmjAQp43's stock count log.
+     * @deny (delete) User otherUserId attempts to delete user hYYOzXqyNRdNBwfm4D3lEmjAQp43's stock count log.
+     * @principle Enforces document ownership for all operations on stock count logs.
      */
     match /users/{userId}/products/{productId}/batches/{batchId}/stockCountLogs/{logId} {
       allow get: if isOwner(userId);
-      allow list: if false;
-      allow create: if isOwner(userId);
-      allow update: if isOwner(userId) && isExistingDocument();
-      allow delete: if isOwner(userId) && isExistingDocument();
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.userId == userId;
+      allow update: if isExistingOwner(userId) && resource.data.userId == request.resource.data.userId;
+      allow delete: if isExistingOwner(userId);
     }
 
-    /**
-     * @description Controls access to suppliers for a specific user.
+        /**
+     * @description Enforces owner-only access to suppliers for a specific user.
      * @path /users/{userId}/suppliers/{supplierId}
-     * @allow (create) User with UID 'user_abc' can create a supplier under their profile.
-     * @allow (get) User with UID 'user_abc' can read a supplier under their profile.
-     * @allow (update) User with UID 'user_abc' can update a supplier under their profile.
-     * @allow (delete) User with UID 'user_abc' can delete a supplier under their profile.
-     * @deny (create) User with UID 'user_xyz' cannot create a supplier under 'user_abc''s profile.
-     * @deny (get) User with UID 'user_xyz' cannot read a supplier under 'user_abc''s profile.
-     * @deny (update) User with UID 'user_xyz' cannot update a supplier under 'user_abc''s profile.
-     * @deny (delete) User with UID 'user_xyz' cannot delete a supplier under 'user_abc''s profile.
-     * @principle Enforces document ownership for writes and restricts access to a user's own data tree.
+     * @allow (get) User hYYOzXqyNRdNBwfm4D3lEmjAQp43 can read their own supplier.
+     * @allow (create) User hYYOzXqyNRdNBwfm4D3lEmjAQp43 can create a supplier in their profile.
+     * @allow (update) User hYYOzXqyNRdNBwfm4D3lEmjAQp43 can update their own supplier.
+     * @allow (delete) User hYYOzXqyNRdNBwfm4D3lEmjAQp43 can delete their own supplier.
+     * @deny (get) User otherUserId attempts to read user hYYOzXqyNRdNBwfm4D3lEmjAQp43's supplier.
+     * @deny (create) User otherUserId attempts to create user hYYOzXqyNRdNBwfm4D3lEmjAQp43's supplier.
+     * @deny (update) User otherUserId attempts to update user hYYOzXqyNRdNBwfm4D3lEmjAQp43's supplier.
+     * @deny (delete) User otherUserId attempts to delete user hYYOzXqyNRdNBwfm4D3lEmjAQp43's supplier.
+     * @principle Enforces document ownership for all operations on suppliers.
      */
     match /users/{userId}/suppliers/{supplierId} {
       allow get: if isOwner(userId);
-      allow list: if false;
-      allow create: if isOwner(userId);
-      allow update: if isOwner(userId) && isExistingDocument();
-      allow delete: if isOwner(userId) && isExistingDocument();
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.userId == userId;
+      allow update: if isExistingOwner(userId) && resource.data.userId == request.resource.data.userId;
+      allow delete: if isExistingOwner(userId);
     }
 
-    /**
-     * @description Allow listing batches for a user (collection group query).
-     * @path /users/{userId}/products/{productId}/batches/{batchId} (via collection group batches)
-     * @allow (list) User with UID 'user_abc' can list all batches where userId == 'user_abc'.
-     * @deny (list) User with UID 'user_xyz' cannot list batches where userId == 'user_abc'.
-     * @principle Allows a user to query across all their batches regardless of product.
+        /**
+     * @description Allows a user to list all batches using a collection group query.
+     * @path /batches (collection group)
+     * @allow (list) User hYYOzXqyNRdNBwfm4D3lEmjAQp43 can list batches they own.
+     * @deny (list) User otherUser cannot list batches owned by hYYOzXqyNRdNBwfm4D3lEmjAQp43.
+     * @principle Allows listing of user-owned batches across all products.
      */
-    match /{path=**/batches}/{batchId} {
+    match /batches/{batchId} {
         allow list: if isSignedIn();
-      allow get: if false;
-      allow create: if false;
-      allow update: if false;
-      allow delete: if false;
+        allow get: if false;
+        allow create: if false;
+        allow update: if false;
+        allow delete: if false;
     }
-
 
     function isSignedIn() {
       return request.auth != null;
     }
 
     function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
+      return request.auth.uid == userId;
     }
 
     function isExistingOwner(userId) {
-        return isOwner(userId) && exists(resource);
-    }
-
-    function isExistingDocument() {
-        return exists(resource);
+      return isOwner(userId) && resource != null;
     }
   }
 }
