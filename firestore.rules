@@ -3,182 +3,177 @@
  *
  * Core Philosophy:
  * This ruleset enforces a strict user-ownership model. Each user can only
- * access data explicitly associated with their UID. Data validation is
- * relaxed in this prototyping phase to enable rapid iteration.
+ * access data explicitly associated with their user ID.  Data validation is
+ * relaxed during this prototyping phase to allow for rapid schema iteration,
+ * but authorization is strictly enforced.
  *
  * Data Structure:
- * The database is structured hierarchically under `/users/{userId}`, ensuring
- * data isolation between users. Products, Batches, StockCountLogs, and
- * Suppliers are all nested under the user's document.
+ * The Firestore data is structured hierarchically under the `/users/{userId}`
+ * path.  Each user has their own collections for products, batches, and
+ * stock count logs.
  *
  * Key Security Decisions:
- * - Users can only `list` their own products and batches. Public listing is disabled.
- * - Data consistency between path segments (userId, productId, batchId) and
- *   document fields is strictly enforced to maintain relational integrity.
- * - Relaxed data validation to allow for rapid prototyping. Only critical
- *   fields for authorization and relational integrity are validated.
- * - All write operations require the user to be signed in.
- * - Users can only create/update/delete their own data.
- *
- * Denormalization for Authorization:
- * The `Batch` and `StockCountLog` entities include a `userId` field to avoid
- * costly `get()` operations for authorization. This `userId` is automatically
- * set to the current user's UID when the document is created.
+ * - User listing is disabled to prevent data leakage.
+ * - All write operations require authentication.
+ * - The `userId` is denormalized onto the `Product`, `Batch`, `StockCountLog`, and `Supplier` documents for efficient rule enforcement.
+ * - The rules do NOT validate the data types of most fields, focusing instead on ownership and existence checks.
+ * - List operations are restricted to the owner of the data.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Controls access to user profile documents.
+     * @description Controls access to user profile information.
      * @path /users/{userId}
-     * @allow (create) User can create their own profile if the userId matches their auth.uid.
-     * @allow (get) Any signed-in user can read a profile.
-     * @allow (update) User can update their own profile if the userId matches their auth.uid.
-     * @allow (delete) User can delete their own profile if the userId matches their auth.uid.
-     * @deny (create) User cannot create a profile for another user.
-     * @deny (update) User cannot update another user's profile.
-     * @deny (delete) User cannot delete another user's profile.
-     * @principle Enforces document ownership for writes, allows public reads.
+     * @allow (create) - If the authenticated user's UID matches the `userId` and the document does not exist.
+     * @allow (get, update, delete) - If the authenticated user's UID matches the `userId` of the document.
+     * @allow (list) - Denied to prevent user enumeration.
+     * @deny (create) - If the authenticated user's UID does not match the `userId`.
+     * @deny (update,delete) - If the authenticated user's UID does not match the `userId` of the document.
+     * @principle Enforces user-ownership of profile data and prevents listing of all users.
      */
     match /users/{userId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
       function isOwner(userId) {
-        return request.auth.uid == userId;
+        return request.auth != null && request.auth.uid == userId;
       }
 
-      allow get: if isSignedIn();
+      function isExistingOwner(userId) {
+        return isOwner(userId) && resource != null;
+      }
+
+      allow get: if isOwner(userId);
       allow list: if false;
-      allow create: if isSignedIn() && isOwner(userId);
-      allow update: if isSignedIn() && isOwner(userId);
-      allow delete: if isSignedIn() && isOwner(userId);
+
+      allow create: if isOwner(userId);
+      allow update: if isExistingOwner(userId);
+      allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Controls access to product documents nested under a user.
+     * @description Controls access to product templates for a user.
      * @path /users/{userId}/products/{productId}
-     * @allow (create) User can create a product if the userId matches their auth.uid.
-     * @allow (get) User can read their own product if the userId matches their auth.uid.
-     * @allow (list) User can list their own products if the userId matches their auth.uid.
-     * @allow (update) User can update their own product if the userId matches their auth.uid.
-     * @allow (delete) User can delete their own product if the userId matches their auth.uid.
-     * @deny (create) User cannot create a product for another user.
-     * @deny (get) User cannot read another user's product.
-     * @deny (list) User cannot list another user's products.
-     * @deny (update) User cannot update another user's product.
-     * @deny (delete) User cannot delete another user's product.
-     * @principle Enforces document ownership for all operations.
+     * @allow (create) - If the authenticated user's UID matches the `userId`.
+     * @allow (get, list, update, delete) - If the authenticated user's UID matches the `userId` of the product.
+     * @deny (create) - If the authenticated user's UID does not match the `userId` or the product's `userId`.
+     * @deny (update,delete) - If the authenticated user's UID does not match the `userId` of the product.
+     * @principle Enforces user-ownership of product data.
      */
     match /users/{userId}/products/{productId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
       function isOwner(userId) {
-        return request.auth.uid == userId;
+        return request.auth != null && request.auth.uid == userId;
       }
 
-      allow get: if isSignedIn() && isOwner(userId);
-      allow list: if request.auth.uid == userId;
-      allow create: if isSignedIn() && isOwner(userId);
-      allow update: if isSignedIn() && isOwner(userId);
-      allow delete: if isSignedIn() && isOwner(userId);
+      function isProductOwner(userId) {
+          return isOwner(userId) && resource.data.userId == userId;
+      }
+
+      function isExistingProductOwner(userId) {
+        return isProductOwner(userId) && resource != null;
+      }
+
+      allow get: if isProductOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.userId == userId;
+      allow update: if isExistingProductOwner(userId);
+      allow delete: if isExistingProductOwner(userId);
     }
 
     /**
-     * @description Controls access to batch documents nested under a product.
+     * @description Controls access to individual batches for a specific product.
      * @path /users/{userId}/products/{productId}/batches/{batchId}
-     * @allow (create) User can create a batch if the userId and productId match.
-     * @allow (get) User can read their own batch if the userId and productId match.
-     * @allow (list) User can list their own batches if the userId and productId match.
-     * @allow (update) User can update their own batch if the userId and productId match.
-     * @allow (delete) User can delete their own batch if the userId and productId match.
-     * @deny (create) User cannot create a batch for another user or product.
-     * @deny (get) User cannot read another user's or product's batch.
-     * @deny (list) User cannot list another user's or product's batches.
-     * @deny (update) User cannot update another user's or product's batch.
-     * @deny (delete) User cannot delete another user's or product's batch.
-     * @principle Enforces document ownership and validates relational integrity.
+     * @allow (create) - If the authenticated user's UID matches the `userId` and batch's `userId`.
+     * @allow (get, list, update, delete) - If the authenticated user's UID matches the `userId` of the batch.
+     * @deny (create) - If the authenticated user's UID does not match the `userId` or the batch's `userId`.
+     * @deny (update,delete) - If the authenticated user's UID does not match the `userId` of the batch.
+     * @principle Enforces user-ownership of batch data.
      */
     match /users/{userId}/products/{productId}/batches/{batchId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
       function isOwner(userId) {
-        return request.auth.uid == userId;
+        return request.auth != null && request.auth.uid == userId;
       }
 
-      allow get: if isSignedIn() && isOwner(userId);
-      allow list: if request.auth.uid == userId;
-      allow create: if isSignedIn() && isOwner(userId);
-      allow update: if isSignedIn() && isOwner(userId);
-      allow delete: if isSignedIn() && isOwner(userId);
+      function isBatchOwner(userId) {
+          return isOwner(userId) && resource.data.userId == userId;
+      }
+
+      function isExistingBatchOwner(userId) {
+        return isBatchOwner(userId) && resource != null;
+      }
+
+      allow get: if isBatchOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.userId == userId;
+      allow update: if isExistingBatchOwner(userId);
+      allow delete: if isExistingBatchOwner(userId);
     }
 
     /**
-     * @description Controls access to stock count log documents nested under a batch.
+     * @description Controls access to stock count logs for a specific batch.
      * @path /users/{userId}/products/{productId}/batches/{batchId}/stockCountLogs/{stockCountLogId}
-     * @allow (create) User can create a stock count log if the userId, productId and batchId match.
-     * @allow (get) User can read their own stock count log if the userId, productId and batchId match.
-     * @allow (list) User can list their own stock count logs if the userId, productId and batchId match.
-     * @allow (update) User can update their own stock count log if the userId, productId and batchId match.
-     * @allow (delete) User can delete their own stock count log if the userId, productId and batchId match.
-     * @deny (create) User cannot create a stock count log for another user, product or batch.
-     * @deny (get) User cannot read another user's, product's or batch's stock count log.
-     * @deny (list) User cannot list another user's, product's or batch's stock count logs.
-     * @deny (update) User cannot update another user's, product's or batch's stock count log.
-     * @deny (delete) User cannot delete another user's, product's or batch's stock count log.
-     * @principle Enforces document ownership and validates relational integrity.
+     * @allow (create) - If the authenticated user's UID matches the `userId` and the log's `userId`.
+     * @allow (get, list, update, delete) - If the authenticated user's UID matches the `userId` of the log.
+     * @deny (create) - If the authenticated user's UID does not match the `userId` or the log's `userId`.
+     * @deny (update,delete) - If the authenticated user's UID does not match the `userId` of the log.
+     * @principle Enforces user-ownership of stock count log data.
      */
     match /users/{userId}/products/{productId}/batches/{batchId}/stockCountLogs/{stockCountLogId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
       function isOwner(userId) {
-        return request.auth.uid == userId;
+        return request.auth != null && request.auth.uid == userId;
       }
 
-      allow get: if isSignedIn() && isOwner(userId);
-      allow list: if request.auth.uid == userId;
-      allow create: if isSignedIn() && isOwner(userId);
-      allow update: if isSignedIn() && isOwner(userId);
-      allow delete: if isSignedIn() && isOwner(userId);
+      function isLogOwner(userId) {
+          return isOwner(userId) && resource.data.userId == userId;
+      }
+
+      function isExistingLogOwner(userId) {
+        return isLogOwner(userId) && resource != null;
+      }
+
+      allow get: if isLogOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.userId == userId;
+      allow update: if isExistingLogOwner(userId);
+      allow delete: if isExistingLogOwner(userId);
     }
 
     /**
-     * @description Controls access to supplier documents nested under a user.
+     * @description Controls access to suppliers for a specific user.
      * @path /users/{userId}/suppliers/{supplierId}
-     * @allow (create) User can create a supplier if the userId matches their auth.uid.
-     * @allow (get) User can read their own supplier if the userId matches their auth.uid.
-     * @allow (list) User can list their own suppliers if the userId matches their auth.uid.
-     * @allow (update) User can update their own supplier if the userId matches their auth.uid.
-     * @allow (delete) User can delete their own supplier if the userId matches their auth.uid.
-     * @deny (create) User cannot create a supplier for another user.
-     * @deny (get) User cannot read another user's supplier.
-     * @deny (list) User cannot list another user's suppliers.
-     * @deny (update) User cannot update another user's supplier.
-     * @deny (delete) User cannot delete another user's supplier.
-     * @principle Enforces document ownership for all operations.
+     * @allow (create) - If the authenticated user's UID matches the `userId` and the supplier's `userId`.
+     * @allow (get, list, update, delete) - If the authenticated user's UID matches the `userId` of the supplier.
+     * @deny (create) - If the authenticated user's UID does not match the `userId` or the supplier's `userId`.
+     * @deny (update,delete) - If the authenticated user's UID does not match the `userId` of the supplier.
+     * @principle Enforces user-ownership of supplier data.
      */
     match /users/{userId}/suppliers/{supplierId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
       function isOwner(userId) {
-        return request.auth.uid == userId;
+        return request.auth != null && request.auth.uid == userId;
       }
 
-      allow get: if isSignedIn() && isOwner(userId);
-      allow list: if request.auth.uid == userId;
-      allow create: if isSignedIn() && isOwner(userId);
-      allow update: if isSignedIn() && isOwner(userId);
-      allow delete: if isSignedIn() && isOwner(userId);
+      function isSupplierOwner(userId) {
+          return isOwner(userId) && resource.data.userId == userId;
+      }
+
+      function isExistingSupplierOwner(userId) {
+        return isSupplierOwner(userId) && resource != null;
+      }
+
+      allow get: if isSupplierOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.userId == userId;
+      allow update: if isExistingSupplierOwner(userId);
+      allow delete: if isExistingSupplierOwner(userId);
+    }
+
+    /**
+     * @description Fixes the "Missing or insufficient permissions" error for listing batches in a collection group.
+     * @path /users/{userId}/products/{productId}/batches/{batchId}
+     * @allow list: If the authenticated user's UID matches the `userId`.
+     * @principle  Allows users to list batches they own.
+     */
+    match /users/{userId}/products/{productId}/batches/{batchId} {
+      allow list: if request.auth != null && request.auth.uid == userId;
     }
   }
 }
