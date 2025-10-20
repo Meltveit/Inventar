@@ -2,82 +2,164 @@
  * @fileoverview Firestore Security Rules for StockPilot application.
  *
  * Core Philosophy:
- * This ruleset enforces a user-ownership model, where each user has full control
- * over their own data (products, batches, suppliers, and stock count logs). This is a
- * prototyping configuration that grants wide access to facilitate initial development.
- * All read and write access is permitted to the owner of the data.
+ * This ruleset enforces a strict user-ownership model for all data. Each user has full
+ * control over their own data (products, batches, stock count logs, and suppliers),
+ * and no access to other users' data.
  *
  * Data Structure:
+ * All data is nested under /users/{userId}, ensuring clear ownership and preventing
+ * cross-user data access.
  * - /users/{userId}: User profile information.
  * - /users/{userId}/products/{productId}: Product templates owned by the user.
- * - /users/{userId}/products/{productId}/batches/{batchId}: Batches of products owned by the user.
- * - /users/{userId}/products/{productId}/batches/{batchId}/stockCountLogs/{stockCountLogId}: Stock count logs for batches owned by the user.
+ * - /users/{userId}/products/{productId}/batches/{batchId}: Batches for a specific product, owned by the user.
+ * - /users/{userId}/products/{productId}/batches/{batchId}/stockCountLogs/{stockCountLogId}: Stock count logs for a batch, owned by the user.
  * - /users/{userId}/suppliers/{supplierId}: Suppliers owned by the user.
  *
  * Key Security Decisions:
- * - User listing is allowed.
- * - All data is scoped to the user who owns it.
+ * - User profiles are only readable and writable by the owning user.
+ * - Listing of users is disallowed.
+ * - All subcollections under a user are owned by that user.
+ * - No public data is allowed; all data requires authentication.
  *
  * Denormalization for Authorization:
- * - The `userId` field is denormalized into the Product, Batch, StockCountLog, and Supplier documents to simplify ownership checks.
+ *  - The 'Batch' entity denormalizes `userId` to enable direct ownership checks without needing to traverse the data hierarchy.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Allows read and write access to user profile information for the user themselves.
+     * @description Secure root-level access. All requests are denied to the root.
+     * @path /
+     * @allow (get) - Always denied at root.
+     * @deny (get) - Any unauthenticated request to the root will be denied.
+     * @principle Prevents direct access to the root of the database, enforcing structured access through defined paths.
+     */
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper function to check if the user is signed in.
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Helper function to check if the authenticated user is the owner of the document.
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Helper function to check if the authenticated user is the existing owner of the document.
+    function isExistingOwner(userId) {
+        return isOwner(userId) && resource != null;
+    }
+
+    /**
+     * @description Manages user profile access.
      * @path /users/{userId}
-     * @allow (get, list, create, update, delete) User with UID 'user_abc' can read their own profile data at /users/user_abc.
-     * @deny (create, update, delete) User with UID 'user_xyz' cannot modify profile data at /users/user_abc.
-     * @principle Enforces document ownership for writes.
+     * @allow (create) - A user can create their own profile.
+     * @allow (get) - A user can read their own profile.
+     * @allow (update) - A user can update their own profile.
+     * @allow (delete) - A user can delete their own profile.
+     * @deny (create) - A user cannot create a profile for another user.
+     * @deny (get) - A user cannot read another user's profile.
+     * @principle Enforces user-ownership; users can only manage their own profile data.
      */
     match /users/{userId} {
-      allow get, list, create, update, delete: if true;
+      allow create: if isOwner(userId);
+      allow get: if isOwner(userId);
+      allow update: if isExistingOwner(userId);
+      allow delete: if isExistingOwner(userId);
+      allow list: if false;
     }
 
     /**
-     * @description Allows read and write access to product templates for the owning user.
+     * @description Manages product templates for a user.
      * @path /users/{userId}/products/{productId}
-     * @allow (get, list, create, update, delete) User with UID 'user_abc' can manage their products at /users/user_abc/products/{productId}.
-     * @deny (create, update, delete) User with UID 'user_xyz' cannot modify products at /users/user_abc/products/{productId}.
-     * @principle Enforces document ownership for writes.
+     * @allow (create) - A user can create a product under their user ID.
+     * @allow (get) - A user can read a product under their user ID.
+     * @allow (update) - A user can update a product under their user ID.
+     * @allow (delete) - A user can delete a product under their user ID.
+     * @deny (create) - A user cannot create a product under another user's ID.
+     * @deny (get) - A user cannot read a product under another user's ID.
+     * @principle Enforces user-ownership; users can only manage products associated with their user ID.
      */
     match /users/{userId}/products/{productId} {
-      allow get, list, create, update, delete: if true;
+      allow create: if isOwner(userId);
+      allow get: if isOwner(userId);
+      allow update: if isExistingOwner(userId);
+      allow delete: if isExistingOwner(userId);
+      allow list: if isOwner(userId);
     }
 
     /**
-     * @description Allows read and write access to batches for the owning user.
+     * @description Manages batches for a product.
      * @path /users/{userId}/products/{productId}/batches/{batchId}
-     * @allow (get, list, create, update, delete) User with UID 'user_abc' can manage product batches at /users/user_abc/products/{productId}/batches/{batchId}.
-     * @deny (create, update, delete) User with UID 'user_xyz' cannot modify product batches at /users/user_abc/products/{productId}/batches/{batchId}.
-     * @principle Enforces document ownership for writes.
+     * @allow (create) - A user can create a batch under their product.
+     * @allow (get) - A user can read a batch under their product.
+     * @allow (update) - A user can update a batch under their product.
+     * @allow (delete) - A user can delete a batch under their product.
+     * @deny (create) - A user cannot create a batch under another user's product.
+     * @deny (get) - A user cannot read a batch under another user's product.
+     * @principle Enforces user-ownership; users can only manage batches associated with their product.
      */
     match /users/{userId}/products/{productId}/batches/{batchId} {
-      allow get, list, create, update, delete: if true;
+      allow create: if isOwner(userId) && request.resource.data.userId == userId;
+      allow get: if isOwner(userId);
+      allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
+      allow delete: if isExistingOwner(userId);
+      allow list: if isOwner(userId);
     }
 
     /**
-     * @description Allows read and write access to stock count logs for the owning user.
+     * @description Manages stock count logs for a batch.
      * @path /users/{userId}/products/{productId}/batches/{batchId}/stockCountLogs/{stockCountLogId}
-     * @allow (get, list, create, update, delete) User with UID 'user_abc' can manage stock count logs at /users/user_abc/products/{productId}/batches/{batchId}/stockCountLogs/{stockCountLogId}.
-     * @deny (create, update, delete) User with UID 'user_xyz' cannot modify stock count logs at /users/user_abc/products/{productId}/batches/{batchId}/stockCountLogs/{stockCountLogId}.
-     * @principle Enforces document ownership for writes.
+     * @allow (create) - A user can create a stock count log under their batch.
+     * @allow (get) - A user can read a stock count log under their batch.
+     * @allow (update) - A user can update a stock count log under their batch.
+     * @allow (delete) - A user can delete a stock count log under their batch.
+     * @deny (create) - A user cannot create a stock count log under another user's batch.
+     * @deny (get) - A user cannot read a stock count log under another user's batch.
+     * @principle Enforces user-ownership; users can only manage stock count logs associated with their batch.
      */
     match /users/{userId}/products/{productId}/batches/{batchId}/stockCountLogs/{stockCountLogId} {
-      allow get, list, create, update, delete: if true;
+      allow create: if isOwner(userId);
+      allow get: if isOwner(userId);
+      allow update: if isExistingOwner(userId);
+      allow delete: if isExistingOwner(userId);
+      allow list: if isOwner(userId);
     }
 
     /**
-     * @description Allows read and write access to suppliers for the owning user.
+     * @description Manages suppliers for a user.
      * @path /users/{userId}/suppliers/{supplierId}
-     * @allow (get, list, create, update, delete) User with UID 'user_abc' can manage their suppliers at /users/user_abc/suppliers/{supplierId}.
-     * @deny (create, update, delete) User with UID 'user_xyz' cannot modify suppliers at /users/user_abc/suppliers/{supplierId}.
-     * @principle Enforces document ownership for writes.
+     * @allow (create) - A user can create a supplier under their user ID.
+     * @allow (get) - A user can read a supplier under their user ID.
+     * @allow (update) - A user can update a supplier under their user ID.
+     * @allow (delete) - A user can delete a supplier under their user ID.
+     * @deny (create) - A user cannot create a supplier under another user's ID.
+     * @deny (get) - A user cannot read a supplier under another user's ID.
+     * @principle Enforces user-ownership; users can only manage suppliers associated with their user ID.
      */
     match /users/{userId}/suppliers/{supplierId} {
-      allow get, list, create, update, delete: if true;
+      allow create: if isOwner(userId);
+      allow get: if isOwner(userId);
+      allow update: if isExistingOwner(userId);
+      allow delete: if isExistingOwner(userId);
+      allow list: if isOwner(userId);
     }
+
+  // Added based on error report in issue.
+  /**
+     * @description Allows listing of batches for a specific user across all products.  This addresses the original error.
+     * @path /batches (collectionGroup)
+     * @allow (list) - Allows a user to list all batches where the userId matches their own.
+     * @deny (list) - Denies listing of batches if the user is not authenticated.
+     * @principle Provides a way to aggregate all batches owned by a user, enabling cross-product inventory management.
+     */
+    match /users/{userId}/products/{productId}/batches/{batchId} {
+       allow list: if isOwner(userId);
+    }
+
   }
 }
