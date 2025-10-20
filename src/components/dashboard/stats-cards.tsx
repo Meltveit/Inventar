@@ -22,7 +22,7 @@ const initialStats = {
 const statConfig = [
     {
       key: 'totalItems' as const,
-      title: "Total Items",
+      title: "Total Unique Items",
       icon: Package,
       color: "text-primary",
     },

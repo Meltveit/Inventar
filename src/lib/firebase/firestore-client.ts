@@ -88,13 +88,12 @@ export const getDashboardStats = async (userId: string) => {
   const sevenDaysFromNow = new Date();
   sevenDaysFromNow.setDate(now.getDate() + 7);
 
-  let totalItems = 0;
+  const totalItems = inventory.length;
   let expiredCount = 0;
   let nearExpiryCount = 0;
   let lowStockCount = 0;
 
   inventory.forEach((item) => {
-    totalItems += item.quantity;
     const expDate = item.expirationDate as Date;
     if (expDate < now) {
       expiredCount++;
