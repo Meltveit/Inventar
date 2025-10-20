@@ -2,51 +2,35 @@
  * @fileoverview Firestore Security Rules for StockPilot application.
  *
  * Core Philosophy:
- * This ruleset enforces a strict user-ownership model, ensuring that users can only
- * access and manipulate data that they explicitly own. All data is nested under
- * a user's document (`/users/{userId}`), and access is controlled based on the
- * authenticated user's ID.
+ * This ruleset enforces a strict user-ownership model where each user can only
+ * access their own data, including products, batches, stock count logs, and suppliers.
+ * User profiles are also restricted to owner-only access.
  *
  * Data Structure:
- * The Firestore database is structured with user-specific data nested under the
- * `/users/{userId}` path.  This includes products, batches, stock count logs, and
- * suppliers. This hierarchical structure simplifies access control and ensures data
- * isolation between users.
+ * The data is hierarchically organized under the `/users/{userId}` path,
+ * with subcollections for products, batches, stock count logs, and suppliers.
  *
  * Key Security Decisions:
- * - **Ownership Enforcement**: Every document contains a `userId` field, which must
- *   match the UID of the authenticated user making the request. This is the primary
- *   mechanism for enforcing data ownership.
- * - **No User Listing**: Listing all users is disallowed to prevent information leakage.
- * - **Subcollection Access**: Subcollections inherit the ownership of their parent
- *   documents.  Access to a subcollection is only granted if the user owns the
- *   parent document.
- * - **Schema Flexibility**:  While ownership is strictly enforced, the rules do not
- *   validate the specific data types or required fields within the documents. This
- *   allows for rapid prototyping and iteration on the data model.
+ * - Users can only list products that they own.
+ * - Users can only create/update/delete products, batches, logs and suppliers if they own them.
+ * - No public listing of user data is allowed, except where explicitly noted.
  *
  * Denormalization for Authorization:
- * - The `userId` field is present in all entities nested under `/users/{userId}`. This
- *   denormalization is crucial for efficient security rules, as it allows for
- *   ownership checks without requiring additional `get()` calls.
- *
- * Structural Segregation:
- * - All user-specific data is stored under the `/users/{userId}` path, ensuring that
- *   private data is not mixed with public data.  This simplifies access control and
- *   prevents accidental exposure of sensitive information.
+ *  - The 'userId' field within each document (Product, Batch, StockCountLog, Supplier)
+ *    is used to enforce ownership, avoiding costly `get()` calls.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Restricts access to user profile documents.
-     * @path /users/{userId}
-     * @allow (create) - If the authenticated user's ID matches the userId.
-     * @allow (get, update, delete) - If the authenticated user's ID matches the userId.
-     * @deny (list) - Listing all users is not allowed.
-     * @deny (create, update, delete) - If the authenticated user's ID does not match the userId.
-     * @principle Enforces document ownership and prevents unauthorized modifications.
+     * @description Controls access to user profile information.
+     * @path /databases/{database}/documents/users/{userId}
+     * @allow (create) - A user can create their own profile if the userId matches their auth.uid.
+     * @allow (get, update, delete) - A user can only read, update, or delete their own profile.
+     * @deny (create) - A user cannot create a profile for another user.
+     * @deny (update, delete) - A user cannot modify or delete another user's profile.
+     * @principle Enforces document ownership for user profiles.
      */
     match /users/{userId} {
       function isSignedIn() {
@@ -63,21 +47,21 @@ service cloud.firestore {
 
       allow get: if isOwner(userId);
       allow list: if false;
-      allow create: if isSignedIn() && isOwner(userId);
+      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.email is string && request.resource.data.displayName is string && request.resource.data.registrationDate is string;
       allow update: if isExistingOwner(userId);
       allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Restricts access to product documents owned by a specific user.
-     * @path /users/{userId}/products/{productId}
-     * @allow (create) - If the authenticated user's ID matches the userId and the product's userId.
-     * @allow (get, list, update, delete) - If the authenticated user's ID matches the userId.
-     * @deny (create, update, delete) - If the authenticated user's ID does not match the userId or product's userId.
-     * @principle Enforces document ownership and prevents unauthorized modifications.
+     * @description Controls access to product templates for a specific user.
+     * @path /databases/{database}/documents/users/{userId}/products/{productId}
+     * @allow (create) - A user can create a product under their own user ID, and the userId in the product data must match.
+     * @allow (get, list, update, delete) - A user can only read, update, or delete their own products.
+     * @deny (create) - A user cannot create a product under another user's ID.
+     * @deny (update, delete) - A user cannot modify or delete another user's products.
+     * @principle Enforces document ownership for product templates.
      */
     match /users/{userId}/products/{productId} {
-
       function isSignedIn() {
         return request.auth != null;
       }
@@ -86,27 +70,27 @@ service cloud.firestore {
         return request.auth.uid == userId;
       }
 
-      function isExistingOwner(userId) {
+       function isExistingOwner(userId) {
         return isOwner(userId) && resource != null;
       }
 
       allow get: if isOwner(userId);
       allow list: if isOwner(userId);
-      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.userId == request.auth.uid;
-      allow update: if isExistingOwner(userId) && request.resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.userId == userId && request.resource.data.name is string && request.resource.data.category is string;
+      allow update: if isExistingOwner(userId);
       allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Restricts access to batch documents owned by a specific product of a specific user.
-     * @path /users/{userId}/products/{productId}/batches/{batchId}
-     * @allow (create) - If the authenticated user's ID matches the userId and the batch's userId.
-     * @allow (get, list, update, delete) - If the authenticated user's ID matches the userId.
-     * @deny (create, update, delete) - If the authenticated user's ID does not match the userId or batch's userId.
-     * @principle Enforces document ownership and prevents unauthorized modifications.
+     * @description Controls access to batches for a specific product of a specific user.
+     * @path /databases/{database}/documents/users/{userId}/products/{productId}/batches/{batchId}
+     * @allow (create) - A user can create a batch under their own user ID and product ID, ensuring data consistency.
+     * @allow (get, list, update, delete) - A user can only read, update, or delete their own batches.
+     * @deny (create) - A user cannot create a batch under another user's or product's ID.
+     * @deny (update, delete) - A user cannot modify or delete another user's batches.
+     * @principle Enforces document ownership for batches.
      */
     match /users/{userId}/products/{productId}/batches/{batchId} {
-
       function isSignedIn() {
         return request.auth != null;
       }
@@ -115,27 +99,27 @@ service cloud.firestore {
         return request.auth.uid == userId;
       }
 
-      function isExistingOwner(userId) {
+       function isExistingOwner(userId) {
         return isOwner(userId) && resource != null;
       }
 
       allow get: if isOwner(userId);
       allow list: if isOwner(userId);
-      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.userId == request.auth.uid;
-      allow update: if isExistingOwner(userId) && request.resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.userId == userId && request.resource.data.productId == productId && request.resource.data.batchNumber is string && request.resource.data.quantity is number && request.resource.data.expirationDate is string && request.resource.data.receivedDate is string;
+      allow update: if isExistingOwner(userId);
       allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Restricts access to stock count log documents owned by a specific batch of a specific product of a specific user.
-     * @path /users/{userId}/products/{productId}/batches/{batchId}/stockCountLogs/{logId}
-     * @allow (create) - If the authenticated user's ID matches the userId and the log's userId.
-     * @allow (get, list, update, delete) - If the authenticated user's ID matches the userId.
-     * @deny (create, update, delete) - If the authenticated user's ID does not match the userId or log's userId.
-     * @principle Enforces document ownership and prevents unauthorized modifications.
+     * @description Controls access to stock count logs for a specific batch of a product of a specific user.
+     * @path /databases/{database}/documents/users/{userId}/products/{productId}/batches/{batchId}/stockCountLogs/{logId}
+     * @allow (create) - A user can create a log under their own user ID, product ID, and batch ID, ensuring data consistency.
+     * @allow (get, list, update, delete) - A user can only read, update, or delete their own stock count logs.
+     * @deny (create) - A user cannot create a log under another user's, product's, or batch's ID.
+     * @deny (update, delete) - A user cannot modify or delete another user's stock count logs.
+     * @principle Enforces document ownership for stock count logs.
      */
     match /users/{userId}/products/{productId}/batches/{batchId}/stockCountLogs/{logId} {
-
       function isSignedIn() {
         return request.auth != null;
       }
@@ -144,28 +128,27 @@ service cloud.firestore {
         return request.auth.uid == userId;
       }
 
-      function isExistingOwner(userId) {
+       function isExistingOwner(userId) {
         return isOwner(userId) && resource != null;
       }
 
-
       allow get: if isOwner(userId);
       allow list: if isOwner(userId);
-      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.userId == request.auth.uid;
-      allow update: if isExistingOwner(userId) && request.resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.userId == userId && request.resource.data.productId == productId && request.resource.data.batchId == batchId && request.resource.data.countDate is string && request.resource.data.oldQuantity is number && request.resource.data.newQuantity is number;
+      allow update: if isExistingOwner(userId);
       allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Restricts access to supplier documents owned by a specific user.
-     * @path /users/{userId}/suppliers/{supplierId}
-     * @allow (create) - If the authenticated user's ID matches the userId and the supplier's userId.
-     * @allow (get, list, update, delete) - If the authenticated user's ID matches the userId.
-     * @deny (create, update, delete) - If the authenticated user's ID does not match the userId or supplier's userId.
-     * @principle Enforces document ownership and prevents unauthorized modifications.
+     * @description Controls access to suppliers for a specific user.
+     * @path /databases/{database}/documents/users/{userId}/suppliers/{supplierId}
+     * @allow (create) - A user can create a supplier under their own user ID, ensuring data consistency.
+     * @allow (get, list, update, delete) - A user can only read, update, or delete their own suppliers.
+     * @deny (create) - A user cannot create a supplier under another user's ID.
+     * @deny (update, delete) - A user cannot modify or delete another user's suppliers.
+     * @principle Enforces document ownership for suppliers.
      */
     match /users/{userId}/suppliers/{supplierId} {
-
       function isSignedIn() {
         return request.auth != null;
       }
@@ -180,24 +163,9 @@ service cloud.firestore {
 
       allow get: if isOwner(userId);
       allow list: if isOwner(userId);
-      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.userId == request.auth.uid;
-      allow update: if isExistingOwner(userId) && request.resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.userId == userId && request.resource.data.name is string && request.resource.data.email is string;
+      allow update: if isExistingOwner(userId);
       allow delete: if isExistingOwner(userId);
     }
-
-     /**
-      * @description Restricts access to batch documents via collection group query.
-      * @path /batches
-      * @allow (list) - If the authenticated user's ID matches the userId in the document.
-      * @deny (get, create, update, delete) - All other operations are denied.
-      * @principle Enforces document ownership and prevents unauthorized modifications.
-      */
-     match /{path=**}/batches/{batchId} {
-       allow get: if false;
-       allow list: if request.auth.uid == resource.data.userId;
-       allow create: if false;
-       allow update: if false;
-       allow delete: if false;
-     }
   }
 }
