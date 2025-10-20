@@ -1,3 +1,4 @@
+
 "use client";
 
 import React from 'react';
@@ -37,7 +38,7 @@ const navItems = [
   { href: '/suppliers', label: 'Suppliers', icon: Truck },
 ];
 
-const settingsNavItem = { href: '/settings', label: 'Innstillinger', icon: Settings };
+const settingsNavItem = { href: '/settings', label: 'Settings', icon: Settings };
 
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -46,8 +47,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
 
   const handleSignOut = async () => {
-    await signOut(auth);
-    router.push('/login');
+    try {
+      await signOut(auth);
+      // Force a full page reload to ensure all state is cleared and user is redirected.
+      window.location.href = '/login';
+    } catch (error) {
+      console.error("Error signing out: ", error);
+      // Fallback in case of an error during sign out
+      router.push('/login');
+    }
   };
 
   const UserAvatar = () => (
@@ -122,7 +130,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onClick={() => router.push('/settings')}>
                         <Settings className="mr-2 h-4 w-4" />
-                        <span>Innstillinger</span>
+                        <span>{settingsNavItem.label}</span>
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onClick={handleSignOut}>

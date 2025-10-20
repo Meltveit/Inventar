@@ -127,8 +127,8 @@ export default function SettingsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold font-headline">Innstillinger</h1>
-        <p className="text-muted-foreground">Administrer dine konto- og applikasjonsinnstillinger.</p>
+        <h1 className="text-3xl font-bold font-headline">Settings</h1>
+        <p className="text-muted-foreground">Manage your account and application settings.</p>
       </div>
       <Separator />
       

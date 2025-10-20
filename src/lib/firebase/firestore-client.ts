@@ -13,6 +13,7 @@ import {
   where,
   collectionGroup,
   runTransaction,
+  getDoc,
 } from 'firebase/firestore';
 import { initializeFirebase } from '@/firebase/client-init';
 import type { Product, StockLog, Supplier, Batch } from '@/lib/types';
@@ -133,10 +134,11 @@ export const getAllBatches = async (userId: string): Promise<Batch[]> => {
         const productMap = new Map(products.map(p => [p.id, p.name]));
         const allBatches: Batch[] = [];
 
-        for (const product of products) {
+        // Using Promise.all to fetch batches for all products concurrently
+        const batchPromises = products.map(async (product) => {
             const batchesRef = collection(db, `users/${userId}/products/${product.id}/batches`);
             const batchSnapshot = await getDocs(batchesRef);
-            const batches = batchSnapshot.docs.map((doc) => {
+            return batchSnapshot.docs.map((doc) => {
                 const data = doc.data();
                 return {
                     id: doc.id,
@@ -146,8 +148,11 @@ export const getAllBatches = async (userId: string): Promise<Batch[]> => {
                     productName: productMap.get(data.productId) || 'Unknown Product',
                 } as Batch;
             });
-            allBatches.push(...batches);
-        }
+        });
+
+        const batchesByProduct = await Promise.all(batchPromises);
+        batchesByProduct.forEach(batches => allBatches.push(...batches));
+
         return allBatches;
 
     } catch (serverError) {
@@ -247,7 +252,6 @@ export const getDashboardStats = async (userId: string) => {
     return { totalProducts: 0, expiredBatches: 0, nearExpiryBatches: 0, lowStockProducts: 0 };
 
   try {
-    // These functions now use the more robust data fetching method
     const [products, batches] = await Promise.all([getProducts(userId), getAllBatches(userId)]);
     const now = new Date();
     const sevenDaysFromNow = new Date();
@@ -361,17 +365,24 @@ export const generateBatchNumber = async (userId: string, date: Date): Promise<s
   const { firestore: db } = initializeFirebase();
   const dateStr = format(date, 'yyyyMMdd');
   
-  const batchesRef = collectionGroup(db, 'batches');
-  const q = query(
-    batchesRef,
-    where('userId', '==', userId),
-    where('batchNumber', '>=', `${dateStr}-000`),
-    where('batchNumber', '<=', `${dateStr}-999`)
-  );
-  
   try {
-    const snapshot = await getDocs(q);
-    const existingBatches = snapshot.docs.map(doc => doc.data().batchNumber as string);
+    const products = await getProducts(userId);
+    const existingBatches: string[] = [];
+
+    const batchPromises = products.map(async (product) => {
+        const batchesRef = collection(db, `users/${userId}/products/${product.id}/batches`);
+        const q = query(
+            batchesRef,
+            where('batchNumber', '>=', `${dateStr}-000`),
+            where('batchNumber', '<=', `${dateStr}-999`)
+        );
+        const snapshot = await getDocs(q);
+        snapshot.docs.forEach(doc => {
+            existingBatches.push(doc.data().batchNumber as string);
+        });
+    });
+
+    await Promise.all(batchPromises);
     
     let maxNum = 0;
     existingBatches.forEach(bn => {
@@ -385,8 +396,6 @@ export const generateBatchNumber = async (userId: string, date: Date): Promise<s
     const nextNum = (maxNum + 1).toString().padStart(3, '0');
     return `${dateStr}-${nextNum}`;
   } catch (error) {
-    // Because this uses a collectionGroup query, it can fail due to permissions.
-    // Instead of letting it crash, we'll fall back to a less ideal but functional batch number.
     console.warn("Could not generate sequential batch number due to a query error (likely permissions or missing index). Falling back to timestamp-based number.", error);
     return `${dateStr}-${Date.now() % 1000}`;
   }
