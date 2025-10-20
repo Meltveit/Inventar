@@ -32,8 +32,8 @@ export function NotificationGenerator() {
         const { expiringItems, expiredItems } = await getItemsForNotification(user.uid);
         
         const input = {
-          expiringItems: expiringItems.map(item => ({...item, expirationDate: (item.expirationDate as Date).toISOString(), quantity: item.quantity || 0})),
-          expiredItems: expiredItems.map(item => ({...item, expirationDate: (item.expirationDate as Date).toISOString(), quantity: item.quantity || 0})),
+          expiringItems: expiringItems.map(item => ({...item, expirationDate: (item.expirationDate as Date).toISOString(), quantity: item.quantity || 0, name: item.productName || 'Unknown'})),
+          expiredItems: expiredItems.map(item => ({...item, expirationDate: (item.expirationDate as Date).toISOString(), quantity: item.quantity || 0, name: item.productName || 'Unknown'})),
         };
 
         if (input.expiringItems.length === 0 && input.expiredItems.length === 0) {

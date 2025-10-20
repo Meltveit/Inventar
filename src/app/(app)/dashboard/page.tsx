@@ -44,29 +44,3 @@ export default function DashboardPage() {
     </div>
   );
 }
-
-function StatsSkeleton() {
-    return (
-        <div className="grid gap-4 md:grid-cols-4">
-            <Skeleton className="h-[108px]" />
-            <Skeleton className="h-[108px]" />
-            <Skeleton className="h-[108px]" />
-            <Skeleton className="h-[108px]" />
-        </div>
-    )
-}
-
-function TableSkeleton() {
-    return (
-        <div className="rounded-lg border">
-            <div className="p-6">
-                 <Skeleton className="h-6 w-48" />
-            </div>
-            <div className="p-6 pt-0">
-                <Skeleton className="h-12 w-full" />
-                <Skeleton className="h-12 w-full mt-2" />
-                <Skeleton className="h-12 w-full mt-2" />
-            </div>
-        </div>
-    )
-}

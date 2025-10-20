@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getInventoryItems } from "@/lib/firebase/firestore-client";
+import { getProducts } from "@/lib/firebase/firestore-client";
 import {
   Table,
   TableBody,
@@ -12,10 +12,12 @@ import {
 } from "@/components/ui/table";
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from "@/components/ui/badge";
-import type { InventoryItem } from "@/lib/types";
+import type { Product } from "@/lib/types";
+
+const LOW_STOCK_THRESHOLD = 5;
 
 export function LowStockItems({ userId }: { userId: string }) {
-  const [lowStock, setLowStock] = useState<InventoryItem[]>([]);
+  const [lowStock, setLowStock] = useState<Product[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -23,10 +25,10 @@ export function LowStockItems({ userId }: { userId: string }) {
         if (!userId) return;
         setIsLoading(true);
         try {
-            const allItems: InventoryItem[] = await getInventoryItems(userId);
-            const filteredItems = allItems
-                .filter((item) => item.quantity <= 5)
-                .sort((a, b) => a.quantity - b.quantity)
+            const allProducts: Product[] = await getProducts(userId);
+            const filteredItems = allProducts
+                .filter((item) => item.totalQuantity <= LOW_STOCK_THRESHOLD)
+                .sort((a, b) => a.totalQuantity - b.totalQuantity)
                 .slice(0, 5);
             setLowStock(filteredItems);
         } catch (error) {
@@ -56,14 +58,14 @@ export function LowStockItems({ userId }: { userId: string }) {
   return (
       <div className="rounded-lg border bg-card text-card-foreground shadow-sm">
         <div className="p-6">
-            <h3 className="font-semibold tracking-tight">Low Stock Items</h3>
+            <h3 className="font-semibold tracking-tight">Low Stock Products</h3>
         </div>
         <div className="p-0">
             <Table>
                 <TableHeader>
                     <TableRow>
-                    <TableHead>Item</TableHead>
-                    <TableHead className="text-right">Quantity Left</TableHead>
+                    <TableHead>Product</TableHead>
+                    <TableHead className="text-right">Total Quantity</TableHead>
                     </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -73,8 +75,8 @@ export function LowStockItems({ userId }: { userId: string }) {
                                 <TableRow key={item.id}>
                                     <TableCell className="font-medium">{item.name}</TableCell>
                                     <TableCell className="text-right">
-                                    <Badge variant={item.quantity === 0 ? "destructive" : "secondary"}>
-                                        {item.quantity}
+                                    <Badge variant={item.totalQuantity === 0 ? "destructive" : "secondary"}>
+                                        {item.totalQuantity}
                                     </Badge>
                                     </TableCell>
                                 </TableRow>
@@ -83,7 +85,7 @@ export function LowStockItems({ userId }: { userId: string }) {
                     ) : (
                         <TableRow>
                             <TableCell colSpan={2} className="h-24 text-center">
-                                No items are low on stock.
+                                No products are low on stock.
                             </TableCell>
                         </TableRow>
                     )}

@@ -17,10 +17,10 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
-import type { InventoryItem } from "@/lib/types";
+import type { Product } from "@/lib/types";
 import { PlusCircle, Loader2 } from "lucide-react";
 import { useUser } from '@/firebase';
-import { getInventoryItems, deleteInventoryItem } from "@/lib/firebase/firestore-client";
+import { getProducts, deleteProduct } from "@/lib/firebase/firestore-client";
 import { useRouter } from "next/navigation";
 
 export default function InventoryPage() {
@@ -29,22 +29,20 @@ export default function InventoryPage() {
     const { toast } = useToast();
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [isAlertOpen, setIsAlertOpen] = useState(false);
-    const [selectedItem, setSelectedItem] = useState<InventoryItem | null>(null);
+    const [selectedItem, setSelectedItem] = useState<Product | null>(null);
     const [isDeleting, startDeleteTransition] = useTransition();
 
-    const [items, setItems] = useState<InventoryItem[]>([]);
+    const [items, setItems] = useState<Product[]>([]);
     const [isLoading, setIsLoading] = useState(true);
 
     const fetchItems = useCallback(async () => {
         if (!user?.uid) return;
         setIsLoading(true);
         try {
-            const fetchedItems = await getInventoryItems(user.uid);
+            const fetchedItems = await getProducts(user.uid);
             setItems(fetchedItems);
         } catch (error) {
             console.error("Error fetching inventory:", error);
-            // The global error handler will show a more detailed error for permissions.
-            // We can show a generic one here for other cases.
             if (!(error instanceof Error && error.name === 'FirebaseError')) {
               toast({
                   title: "Error",
@@ -62,19 +60,18 @@ export default function InventoryPage() {
             if (user) {
                 fetchItems();
             } else {
-                // Not logged in, redirect to login page
                 router.push('/login');
             }
         }
     }, [user, isUserLoading, fetchItems, router]);
 
 
-    const handleEdit = useCallback((item: InventoryItem) => {
+    const handleEdit = useCallback((item: Product) => {
         setSelectedItem(item);
         setIsFormOpen(true);
     }, []);
 
-    const handleDelete = useCallback((item: InventoryItem) => {
+    const handleDelete = useCallback((item: Product) => {
         setSelectedItem(item);
         setIsAlertOpen(true);
     }, []);
@@ -83,8 +80,8 @@ export default function InventoryPage() {
         if (!user || !selectedItem) return;
 
         startDeleteTransition(async () => {
-            deleteInventoryItem(user.uid, selectedItem.id);
-            toast({ title: "Success", description: "Item deletion initiated." });
+            deleteProduct(user.uid, selectedItem.id);
+            toast({ title: "Success", description: "Product deletion initiated." });
             await fetchItems(); // Re-fetch items optimistically
             setIsAlertOpen(false);
             setSelectedItem(null);
@@ -110,11 +107,11 @@ export default function InventoryPage() {
             <div className="flex items-center justify-between">
                 <div>
                     <h1 className="text-3xl font-bold font-headline">Inventory</h1>
-                    <p className="text-muted-foreground">Manage your stock items.</p>
+                    <p className="text-muted-foreground">Manage your product templates.</p>
                 </div>
                 <Button onClick={() => { setSelectedItem(null); setIsFormOpen(true); }} className="bg-accent hover:bg-accent/90">
                     <PlusCircle className="mr-2 h-4 w-4" />
-                    Add Item
+                    Add Product
                 </Button>
             </div>
             
@@ -132,8 +129,7 @@ export default function InventoryPage() {
                 <AlertDialogHeader>
                     <AlertDialogTitle>Are you sure?</AlertDialogTitle>
                     <AlertDialogDescription>
-                    This action cannot be undone. This will permanently delete the item
-                    "{selectedItem?.name}".
+                    This will permanently delete the product "{selectedItem?.name}" and all its associated batches. This action cannot be undone.
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getInventoryItems } from "@/lib/firebase/firestore-client";
+import { getAllBatches } from "@/lib/firebase/firestore-client";
 import {
   Table,
   TableBody,
@@ -13,10 +13,10 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from "@/components/ui/badge";
 import { differenceInDays } from "date-fns";
-import type { InventoryItem } from "@/lib/types";
+import type { Batch } from "@/lib/types";
 
 export function ExpiringItems({ userId }: { userId: string }) {
-  const [expiringSoon, setExpiringSoon] = useState<InventoryItem[]>([]);
+  const [expiringSoon, setExpiringSoon] = useState<Batch[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -24,13 +24,13 @@ export function ExpiringItems({ userId }: { userId: string }) {
       if (!userId) return;
       setIsLoading(true);
       try {
-        const allItems: InventoryItem[] = await getInventoryItems(userId);
+        const allBatches: Batch[] = await getAllBatches(userId);
         const now = new Date();
-        const filteredItems = allItems
-          .filter((item) => (item.expirationDate as Date) >= now)
+        const filteredBatches = allBatches
+          .filter((batch) => (batch.expirationDate as Date) >= now && batch.quantity > 0)
           .sort((a, b) => (a.expirationDate as Date).getTime() - (b.expirationDate as Date).getTime())
           .slice(0, 5);
-        setExpiringSoon(filteredItems);
+        setExpiringSoon(filteredBatches);
       } catch (error) {
         console.error("Failed to fetch expiring items:", error);
       } finally {
@@ -70,25 +70,25 @@ export function ExpiringItems({ userId }: { userId: string }) {
   return (
       <div className="rounded-lg border bg-card text-card-foreground shadow-sm">
         <div className="p-6">
-            <h3 className="font-semibold tracking-tight">Top Expiring Items</h3>
+            <h3 className="font-semibold tracking-tight">Top Expiring Batches</h3>
         </div>
         <div className="p-0">
             <Table>
                 <TableHeader>
                     <TableRow>
-                    <TableHead>Item</TableHead>
-                    <TableHead>Quantity</TableHead>
+                    <TableHead>Product</TableHead>
+                    <TableHead>Batch</TableHead>
                     <TableHead className="text-right">Expires</TableHead>
                     </TableRow>
                 </TableHeader>
                 <TableBody>
                     {expiringSoon.length > 0 ? (
-                        expiringSoon.map((item) => {
-                            const daysLeft = differenceInDays(item.expirationDate as Date, new Date());
+                        expiringSoon.map((batch) => {
+                            const daysLeft = differenceInDays(batch.expirationDate as Date, new Date());
                             return (
-                                <TableRow key={item.id}>
-                                    <TableCell className="font-medium">{item.name}</TableCell>
-                                    <TableCell>{item.quantity}</TableCell>
+                                <TableRow key={batch.id}>
+                                    <TableCell className="font-medium">{batch.productName}</TableCell>
+                                    <TableCell>{batch.batchNumber}</TableCell>
                                     <TableCell className="text-right">
                                     <Badge variant={getBadgeVariant(daysLeft)}>
                                         {getDaysLeftText(daysLeft)}
@@ -100,7 +100,7 @@ export function ExpiringItems({ userId }: { userId: string }) {
                     ) : (
                         <TableRow>
                             <TableCell colSpan={3} className="h-24 text-center">
-                                No items expiring soon.
+                                No batches expiring soon.
                             </TableCell>
                         </TableRow>
                     )}

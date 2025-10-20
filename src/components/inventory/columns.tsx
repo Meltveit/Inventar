@@ -1,7 +1,6 @@
 "use client";
 
 import { type ColumnDef } from "@tanstack/react-table";
-import { format } from "date-fns";
 import { MoreHorizontal, ArrowUpDown } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -12,12 +11,12 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { InventoryItem } from "@/lib/types";
+import type { Product } from "@/lib/types";
 
 export const getColumns = (
-    onEdit: (item: InventoryItem) => void, 
-    onDelete: (item: InventoryItem) => void
-): ColumnDef<InventoryItem>[] => [
+    onEdit: (item: Product) => void, 
+    onDelete: (item: Product) => void
+): ColumnDef<Product>[] => [
   {
     accessorKey: "name",
     header: ({ column }) => (
@@ -36,35 +35,19 @@ export const getColumns = (
   },
   {
     accessorKey: "supplierName",
-    header: "Supplier",
+    header: "Default Supplier",
   },
   {
-    accessorKey: "quantity",
+    accessorKey: "totalQuantity",
     header: ({ column }) => (
         <Button
           variant="ghost"
           onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
         >
-          Quantity
+          Total Quantity
           <ArrowUpDown className="ml-2 h-4 w-4" />
         </Button>
       ),
-  },
-  {
-    accessorKey: "expirationDate",
-    header: ({ column }) => (
-        <Button
-          variant="ghost"
-          onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-        >
-          Expiration Date
-          <ArrowUpDown className="ml-2 h-4 w-4" />
-        </Button>
-      ),
-    cell: ({ row }) => {
-      const date = row.getValue("expirationDate") as Date;
-      return <span>{format(date, "MM/dd/yyyy")}</span>;
-    },
   },
   {
     id: "actions",

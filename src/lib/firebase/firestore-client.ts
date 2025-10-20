@@ -11,51 +11,51 @@ import {
   writeBatch,
   Timestamp,
   where,
+  collectionGroup,
+  runTransaction,
 } from 'firebase/firestore';
 import { initializeFirebase } from '@/firebase/client-init';
-import type { InventoryItem, StockLog, Supplier } from '@/lib/types';
+import type { Product, StockLog, Supplier, Batch } from '@/lib/types';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
+import { format } from 'date-fns';
 
 // This file is for client-side firestore operations.
 
-// --- INVENTORY ---
+// --- PRODUCTS ---
 
-// Fetch all inventory items for a user
-export const getInventoryItems = async (
-  userId: string
-): Promise<InventoryItem[]> => {
+export const getProducts = async (userId: string): Promise<Product[]> => {
   const { firestore: db } = initializeFirebase();
   if (!userId) return [];
-  const getInventoryCollection = (userId: string) =>
-    collection(db, `users/${userId}/inventory`);
-    
-  const suppliers = await getSuppliers(userId);
-  const supplierMap = new Map(suppliers.map(s => [s.id, s.name]));
 
-  const q = query(
-    getInventoryCollection(userId),
-    orderBy('expirationDate', 'asc')
-  );
-  
+  const productsCol = collection(db, `users/${userId}/products`);
+  const q = query(productsCol, orderBy('name', 'asc'));
+
   try {
-    const querySnapshot = await getDocs(q);
-    return querySnapshot.docs.map((doc) => {
-      const data = doc.data();
-      return {
-        id: doc.id,
-        name: data.name,
-        quantity: data.quantity,
-        category: data.category,
-        expirationDate: (data.expirationDate as Timestamp).toDate(),
-        userId: data.userId,
-        supplierId: data.supplierId,
-        supplierName: data.supplierId ? supplierMap.get(data.supplierId) : undefined,
-      };
-    }) as InventoryItem[];
+    const productSnapshot = await getDocs(q);
+    const products = productSnapshot.docs.map((doc) => ({
+      id: doc.id,
+      ...doc.data(),
+    })) as Product[];
+    
+    // For each product, get the total quantity from its batches
+    for (const product of products) {
+        const batchesCol = collection(db, `users/${userId}/products/${product.id}/batches`);
+        const batchesSnapshot = await getDocs(batchesCol);
+        product.totalQuantity = batchesSnapshot.docs.reduce((acc, doc) => acc + (doc.data().quantity || 0), 0);
+    }
+    
+    const suppliers = await getSuppliers(userId);
+    const supplierMap = new Map(suppliers.map(s => [s.id, s.name]));
+
+    return products.map(p => ({
+        ...p,
+        supplierName: p.supplierId ? supplierMap.get(p.supplierId) : undefined,
+    }))
+
   } catch (serverError) {
     const permissionError = new FirestorePermissionError({
-      path: `users/${userId}/inventory`,
+      path: `users/${userId}/products`,
       operation: 'list',
     });
     errorEmitter.emit('permission-error', permissionError);
@@ -63,18 +63,17 @@ export const getInventoryItems = async (
   }
 };
 
-// Add a new inventory item
-export const addInventoryItem = (
+export const addProduct = (
   userId: string,
-  item: Omit<InventoryItem, 'id' | 'userId' | 'supplierName'>
+  product: Omit<Product, 'id' | 'userId' | 'totalQuantity' | 'supplierName'>
 ) => {
   const { firestore: db } = initializeFirebase();
-  if (!userId) throw new Error('User ID is required to add an item.');
-  const inventoryColRef = collection(db, `users/${userId}/inventory`);
-  const data = { ...item, userId: userId };
-  addDoc(inventoryColRef, data).catch((serverError) => {
+  if (!userId) throw new Error('User ID is required.');
+  const productsColRef = collection(db, `users/${userId}/products`);
+  const data = { ...product, userId: userId };
+  addDoc(productsColRef, data).catch((serverError) => {
     const permissionError = new FirestorePermissionError({
-      path: inventoryColRef.path,
+      path: productsColRef.path,
       operation: 'create',
       requestResourceData: data,
     });
@@ -82,18 +81,17 @@ export const addInventoryItem = (
   });
 };
 
-// Update an existing inventory item
-export const updateInventoryItem = (
+export const updateProduct = (
   userId: string,
-  itemId: string,
-  updates: Partial<Omit<InventoryItem, 'id' | 'userId' | 'supplierName'>>
+  productId: string,
+  updates: Partial<Omit<Product, 'id' | 'userId' | 'totalQuantity' | 'supplierName'>>
 ) => {
     const { firestore: db } = initializeFirebase();
-    if (!userId) throw new Error('User ID is required to update an item.');
-    const itemDocRef = doc(db, `users/${userId}/inventory`, itemId);
-    updateDoc(itemDocRef, updates).catch((serverError) => {
+    if (!userId) throw new Error('User ID is required.');
+    const productDocRef = doc(db, `users/${userId}/products`, productId);
+    updateDoc(productDocRef, updates).catch((serverError) => {
         const permissionError = new FirestorePermissionError({
-            path: itemDocRef.path,
+            path: productDocRef.path,
             operation: 'update',
             requestResourceData: updates,
         });
@@ -101,19 +99,64 @@ export const updateInventoryItem = (
     });
 };
 
-// Delete an inventory item
-export const deleteInventoryItem = (userId: string, itemId: string) => {
+export const deleteProduct = async (userId: string, productId: string) => {
     const { firestore: db } = initializeFirebase();
-    if (!userId) throw new Error('User ID is required to delete an item.');
-    const itemDocRef = doc(db, `users/${userId}/inventory`, itemId);
-    deleteDoc(itemDocRef).catch((serverError) => {
+    if (!userId) throw new Error('User ID is required.');
+    const productDocRef = doc(db, `users/${userId}/products`, productId);
+    
+    // Also delete all batches within this product
+    const batchesColRef = collection(db, productDocRef.path, 'batches');
+    const batchSnapshot = await getDocs(batchesColRef);
+    const batch = writeBatch(db);
+    batchSnapshot.forEach(doc => {
+        batch.delete(doc.ref);
+    });
+    batch.delete(productDocRef); // Delete the product itself
+    
+    batch.commit().catch((serverError) => {
         const permissionError = new FirestorePermissionError({
-            path: itemDocRef.path,
+            path: productDocRef.path,
             operation: 'delete',
         });
         errorEmitter.emit('permission-error', permissionError);
     });
 };
+
+
+// --- BATCHES ---
+export const getAllBatches = async (userId: string): Promise<Batch[]> => {
+    const { firestore: db } = initializeFirebase();
+    if (!userId) return [];
+  
+    const batchesRef = collectionGroup(db, 'batches');
+    const q = query(batchesRef, where('userId', '==', userId));
+    
+    try {
+        const batchSnapshot = await getDocs(q);
+        const products = await getProducts(userId);
+        const productMap = new Map(products.map(p => [p.id, p.name]));
+
+        return batchSnapshot.docs.map((doc) => {
+            const data = doc.data();
+            return {
+                id: doc.id,
+                ...data,
+                expirationDate: (data.expirationDate as Timestamp).toDate(),
+                receivedDate: (data.receivedDate as Timestamp).toDate(),
+                productName: productMap.get(data.productId) || 'Unknown Product',
+            }
+        }) as Batch[];
+
+    } catch (serverError) {
+        const permissionError = new FirestorePermissionError({
+            path: `batches (collectionGroup for user ${userId})`,
+            operation: 'list',
+        });
+        errorEmitter.emit('permission-error', permissionError);
+        throw permissionError;
+    }
+}
+
 
 // --- SUPPLIERS ---
 
@@ -197,37 +240,36 @@ export const deleteSupplier = (userId: string, supplierId: string) => {
 // Fetch dashboard stats
 export const getDashboardStats = async (userId: string) => {
   if (!userId)
-    return { totalItems: 0, expiredCount: 0, nearExpiryCount: 0, lowStockCount: 0 };
+    return { totalProducts: 0, expiredBatches: 0, nearExpiryBatches: 0, lowStockProducts: 0 };
 
   try {
-    const inventory = await getInventoryItems(userId);
+    const [products, batches] = await Promise.all([getProducts(userId), getAllBatches(userId)]);
     const now = new Date();
     const sevenDaysFromNow = new Date();
     sevenDaysFromNow.setDate(now.getDate() + 7);
 
-    const totalItems = inventory.length;
-    let expiredCount = 0;
-    let nearExpiryCount = 0;
-    let lowStockCount = 0;
-
-    inventory.forEach((item) => {
-      const expDate = item.expirationDate as Date;
+    const totalProducts = products.length;
+    let expiredBatches = 0;
+    let nearExpiryBatches = 0;
+    
+    batches.forEach((batch) => {
+      const expDate = batch.expirationDate as Date;
       if (expDate < now) {
-        expiredCount++;
+        expiredBatches++;
       } else if (expDate >= now && expDate <= sevenDaysFromNow) {
-        nearExpiryCount++;
-      }
-
-      if (item.quantity <= 5) {
-          lowStockCount++;
+        nearExpiryBatches++;
       }
     });
+
+    const lowStockProducts = products.filter(p => p.totalQuantity <= 5).length;
     
-    return { totalItems, expiredCount, nearExpiryCount, lowStockCount };
+    return { totalProducts, expiredBatches, nearExpiryBatches, lowStockProducts };
   } catch (error) {
-    // getInventoryItems will throw a permission error which we don't need to re-throw
-    console.error("Could not calculate dashboard stats due to a data fetching error.");
-    return { totalItems: 0, expiredCount: 0, nearExpiryCount: 0, lowStockCount: 0 };
+    // getAllBatches will throw a permission error which we don't need to re-throw
+    console.error(
+      'Could not calculate dashboard stats due to a data fetching error.'
+    );
+    return { totalProducts: 0, expiredBatches: 0, nearExpiryBatches: 0, lowStockProducts: 0 };
   }
 };
 
@@ -236,20 +278,20 @@ export const getItemsForNotification = async (userId: string) => {
     if (!userId) return { expiringItems: [], expiredItems: [] };
     
     try {
-        const inventory = await getInventoryItems(userId);
+        const batches = await getAllBatches(userId);
         const now = new Date();
         const thirtyDaysFromNow = new Date();
         thirtyDaysFromNow.setDate(now.getDate() + 30);
 
-        const expiringItems: InventoryItem[] = [];
-        const expiredItems: InventoryItem[] = [];
+        const expiringItems: Batch[] = [];
+        const expiredItems: Batch[] = [];
 
-        inventory.forEach(item => {
-            const expDate = item.expirationDate as Date;
+        batches.forEach(batch => {
+            const expDate = batch.expirationDate as Date;
             if (expDate < now) {
-                expiredItems.push(item);
+                expiredItems.push(batch);
             } else if (expDate >= now && expDate <= thirtyDaysFromNow) {
-                expiringItems.push(item);
+                expiringItems.push(batch);
             }
         });
 
@@ -264,10 +306,10 @@ export const getItemsForNotification = async (userId: string) => {
 export const updateStockCounts = (
   userId: string,
   updates: {
-    itemId: string;
+    batchId: string;
+    productId: string;
     newQuantity: number;
     previousQuantity: number;
-    itemName: string;
   }[]
 ) => {
   const { firestore: db } = initializeFirebase();
@@ -277,34 +319,55 @@ export const updateStockCounts = (
   const batch = writeBatch(db);
   const timestamp = Timestamp.now();
 
-  updates.forEach(({ itemId, newQuantity, previousQuantity }) => {
-    // Update inventory item quantity
-    const itemRef = doc(db, `users/${userId}/inventory`, itemId);
-    batch.update(itemRef, { quantity: newQuantity });
+  updates.forEach(({ productId, batchId, newQuantity, previousQuantity }) => {
+    // Update batch quantity
+    const batchRef = doc(db, `users/${userId}/products/${productId}/batches`, batchId);
+    batch.update(batchRef, { quantity: newQuantity });
 
-    // Create log entry in the subcollection for that item
-    const logRef = doc(collection(db, `users/${userId}/inventory/${itemId}/stockCountLogs`));
-    const logEntry: Omit<StockLog, 'id' | 'inventoryItemId' | 'userId' | 'countDate'> =
+    // Create log entry in the subcollection for that BATCH
+    const logRef = doc(collection(db, `users/${userId}/products/${productId}/batches/${batchId}/stockCountLogs`));
+    const logEntry: Omit<StockLog, 'id'> =
       {
+        userId: userId,
+        countDate: timestamp,
         oldQuantity: previousQuantity,
         newQuantity: newQuantity,
         notes: 'Stock audit update',
       };
-    const logData = {
-      ...logEntry,
-      userId: userId,
-      inventoryItemId: itemId,
-      countDate: timestamp,
-    };
-    batch.set(logRef, logData);
+    batch.set(logRef, logEntry);
   });
 
   batch.commit().catch((serverError) => {
       const permissionError = new FirestorePermissionError({
           path: `users/${userId} (batch write)`,
           operation: 'write',
-          requestResourceData: updates.map(u => ({ path: `inventory/${u.itemId}`, data: { quantity: u.newQuantity } }))
+          requestResourceData: updates.map(u => ({ path: `products/${u.productId}/batches/${u.batchId}`, data: { quantity: u.newQuantity } }))
       });
       errorEmitter.emit('permission-error', permissionError);
   });
+};
+
+export const generateBatchNumber = async (userId: string, date: Date): Promise<string> => {
+  const { firestore: db } = initializeFirebase();
+  const dateStr = format(date, 'yyyyMMdd');
+  
+  const batchesRef = collectionGroup(db, 'batches');
+  const q = query(
+    batchesRef,
+    where('userId', '==', userId),
+    where('batchNumber', '>=', `${dateStr}-000`),
+    where('batchNumber', '<=', `${dateStr}-999`)
+  );
+  
+  const snapshot = await getDocs(q);
+  const existingBatches = snapshot.docs.map(doc => doc.data().batchNumber as string);
+  
+  let maxNum = 0;
+  existingBatches.forEach(bn => {
+    const num = parseInt(bn.split('-')[1]);
+    if (num > maxNum) maxNum = num;
+  });
+  
+  const nextNum = (maxNum + 1).toString().padStart(3, '0');
+  return `${dateStr}-${nextNum}`;
 };

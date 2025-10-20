@@ -27,54 +27,80 @@
         "registrationDate"
       ]
     },
-    "InventoryItem": {
-      "title": "InventoryItem",
+    "Product": {
+      "title": "Product",
       "type": "object",
-      "description": "Represents an inventory item in the StockPilot application.",
+      "description": "Represents a product template, which acts as a parent for multiple batches.",
       "properties": {
         "userId": {
           "type": "string",
-          "description": "The UID of the user who owns this item."
+          "description": "The UID of the user who owns this product."
         },
         "name": {
           "type": "string",
-          "description": "Name of the inventory item."
-        },
-        "quantity": {
-          "type": "number",
-          "description": "Quantity of the inventory item."
-        },
-        "expirationDate": {
-          "type": "string",
-          "description": "Expiration date of the inventory item.",
-          "format": "date-time"
+          "description": "Name of the product."
         },
         "category": {
           "type": "string",
-          "description": "Category of the inventory item."
+          "description": "Category of the product."
         },
         "supplierId": {
             "type": "string",
-            "description": "Optional reference to the Supplier ID."
+            "description": "Optional reference to the default Supplier ID for this product."
         }
       },
       "required": [
         "userId",
         "name",
+        "category"
+      ]
+    },
+    "Batch": {
+      "title": "Batch",
+      "type": "object",
+      "description": "Represents a specific batch of a product with its own quantity and expiration date.",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "The UID of the user who owns this batch. Denormalized for security rules."
+        },
+        "productId": {
+          "type": "string",
+          "description": "Reference to the parent Product ID."
+        },
+        "batchNumber": {
+          "type": "string",
+          "description": "A unique, auto-generated number for this batch (e.g., YYYYMMDD-XXX)."
+        },
+        "quantity": {
+          "type": "number",
+          "description": "Quantity of items in this batch."
+        },
+        "expirationDate": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Expiration date of this batch."
+        },
+        "receivedDate": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Date this batch was received."
+        }
+      },
+      "required": [
+        "userId",
+        "productId",
+        "batchNumber",
         "quantity",
         "expirationDate",
-        "category"
+        "receivedDate"
       ]
     },
     "StockCountLog": {
       "title": "StockCountLog",
       "type": "object",
-      "description": "Represents a log entry for stock count changes.",
+      "description": "Represents a log entry for stock count changes for a specific batch.",
       "properties": {
-        "inventoryItemId": {
-          "type": "string",
-          "description": "Reference to InventoryItem ID."
-        },
         "userId": {
           "type": "string",
           "description": "The UID of the user performing the count."
@@ -98,7 +124,6 @@
         }
       },
       "required": [
-        "inventoryItemId",
         "userId",
         "countDate",
         "oldQuantity",
@@ -145,17 +170,21 @@
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Stores public-facing user profile information. The `userId` path parameter corresponds to the user's Firebase Authentication UID."
     },
-    "/users/{userId}/inventory/{inventoryItemId}": {
-        "schema": { "$ref": "#/entities/InventoryItem" },
-        "description": "Stores inventory items for a specific user. The `userId` path parameter ensures that items are directly associated with a user, enabling secure, user-specific data access."
+    "/users/{userId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Stores product templates for a user. Each product is a parent document for its batches."
     },
-    "/users/{userId}/inventory/{inventoryItemId}/stockCountLogs/{stockCountLogId}": {
-        "schema": { "$ref": "#/entities/StockCountLog" },
-        "description": "Stores stock count logs for a specific inventory item, nested under that item. This maintains a clear relational structure and ensures logs are automatically deleted if the parent item is removed."
+    "/users/{userId}/products/{productId}/batches/{batchId}": {
+      "schema": { "$ref": "#/entities/Batch" },
+      "description": "Stores individual batches for a specific product. This allows multiple batches with different expiration dates for the same product."
+    },
+    "/users/{userId}/products/{productId}/batches/{batchId}/stockCountLogs/{stockCountLogId}": {
+      "schema": { "$ref": "#/entities/StockCountLog" },
+      "description": "Logs changes to a specific batch's quantity after a stock count."
     },
     "/users/{userId}/suppliers/{supplierId}": {
-        "schema": { "$ref": "#/entities/Supplier" },
-        "description": "Stores suppliers for a specific user."
+      "schema": { "$ref": "#/entities/Supplier" },
+      "description": "Stores suppliers for a specific user."
     }
   }
 }

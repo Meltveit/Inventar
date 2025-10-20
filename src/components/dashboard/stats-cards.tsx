@@ -13,33 +13,33 @@ import { Package, XCircle, AlertTriangle, Archive } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const initialStats = {
-    totalItems: 0,
-    expiredCount: 0,
-    nearExpiryCount: 0,
-    lowStockCount: 0,
+    totalProducts: 0,
+    expiredBatches: 0,
+    nearExpiryBatches: 0,
+    lowStockProducts: 0,
 };
 
 const statConfig = [
     {
-      key: 'totalItems' as const,
-      title: "Total Unique Items",
+      key: 'totalProducts' as const,
+      title: "Total Products",
       icon: Package,
       color: "text-primary",
     },
     {
-      key: 'expiredCount' as const,
-      title: "Expired",
+      key: 'expiredBatches' as const,
+      title: "Expired Batches",
       icon: XCircle,
       color: "text-destructive",
     },
     {
-      key: 'nearExpiryCount' as const,
+      key: 'nearExpiryBatches' as const,
       title: "Near Expiry (7d)",
       icon: AlertTriangle,
       color: "text-chart-5",
     },
     {
-      key: 'lowStockCount' as const,
+      key: 'lowStockProducts' as const,
       title: "Low Stock (<5)",
       icon: Archive,
       color: "text-chart-4",

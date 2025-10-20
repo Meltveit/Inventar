@@ -18,15 +18,19 @@ import {
 } from "@/components/ui/table";
 import { Form, FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
-import type { InventoryItem } from "@/lib/types";
+import type { Batch } from "@/lib/types";
 import { Loader2 } from "lucide-react";
 import { useUser } from "@/firebase";
+import { format } from "date-fns";
 
 const formSchema = z.object({
-  items: z.array(
+  batches: z.array(
     z.object({
-      itemId: z.string(),
-      itemName: z.string(),
+      batchId: z.string(),
+      productId: z.string(),
+      productName: z.string(),
+      batchNumber: z.string(),
+      expirationDate: z.date(),
       newQuantity: z.coerce.number().min(0, "Must be 0 or more"),
       previousQuantity: z.number(),
     })
@@ -34,10 +38,10 @@ const formSchema = z.object({
 });
 
 type StockTableProps = {
-  initialItems: InventoryItem[];
+  initialBatches: Batch[];
 };
 
-export function StockTable({ initialItems }: StockTableProps) {
+export function StockTable({ initialBatches }: StockTableProps) {
   const { user } = useUser();
   const [isPending, startTransition] = useTransition();
   const { toast } = useToast();
@@ -45,18 +49,21 @@ export function StockTable({ initialItems }: StockTableProps) {
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      items: initialItems.map((item) => ({
-        itemId: item.id,
-        itemName: item.name,
-        newQuantity: item.quantity,
-        previousQuantity: item.quantity,
+      batches: initialBatches.map((batch) => ({
+        batchId: batch.id,
+        productId: batch.productId,
+        productName: batch.productName || 'Unknown Product',
+        batchNumber: batch.batchNumber,
+        expirationDate: batch.expirationDate as Date,
+        newQuantity: batch.quantity,
+        previousQuantity: batch.quantity,
       })),
     },
   });
 
   const { fields } = useFieldArray({
     control: form.control,
-    name: "items",
+    name: "batches",
   });
 
   const onSubmit = (values: z.infer<typeof formSchema>) => {
@@ -65,20 +72,20 @@ export function StockTable({ initialItems }: StockTableProps) {
         return;
     }
 
-    const changedItems = values.items.filter(
-        (item) => item.newQuantity !== item.previousQuantity
+    const changedBatches = values.batches.filter(
+        (batch) => batch.newQuantity !== batch.previousQuantity
     );
 
-    if (changedItems.length === 0) {
-        toast({ title: "No Changes", description: "No stock quantities were changed." });
+    if (changedBatches.length === 0) {
+        toast({ title: "No Changes", description: "No batch quantities were changed." });
         return;
     }
 
     startTransition(async () => {
-        updateStockCounts(user.uid, changedItems);
+        updateStockCounts(user.uid, changedBatches);
         toast({ title: "Success", description: "Stock count update initiated." });
         form.reset({
-            items: values.items.map(item => ({...item, previousQuantity: item.newQuantity}))
+            batches: values.batches.map(batch => ({...batch, previousQuantity: batch.newQuantity}))
         });
     });
   };
@@ -90,20 +97,24 @@ export function StockTable({ initialItems }: StockTableProps) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Item Name</TableHead>
-                <TableHead className="w-40 text-center">Current Quantity</TableHead>
+                <TableHead>Product</TableHead>
+                <TableHead>Batch Number</TableHead>
+                <TableHead>Expires</TableHead>
+                <TableHead className="w-40 text-center">Current Qty</TableHead>
                 <TableHead className="w-48 text-center">New Count</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {fields.map((field, index) => (
                 <TableRow key={field.id}>
-                  <TableCell className="font-medium">{initialItems[index].name}</TableCell>
+                  <TableCell className="font-medium">{field.productName}</TableCell>
+                  <TableCell>{field.batchNumber}</TableCell>
+                  <TableCell>{format(field.expirationDate, 'MM/dd/yyyy')}</TableCell>
                   <TableCell className="text-center">{field.previousQuantity}</TableCell>
                   <TableCell>
                     <FormField
                       control={form.control}
-                      name={`items.${index}.newQuantity`}
+                      name={`batches.${index}.newQuantity`}
                       render={({ field }) => (
                         <FormItem>
                           <FormControl>
