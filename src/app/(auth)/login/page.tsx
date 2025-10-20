@@ -17,7 +17,8 @@ import {
 } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
 import { signInWithEmailAndPassword } from "firebase/auth";
-import { useAuth } from "@/firebase";
+import { doc, getDoc, setDoc, Timestamp } from "firebase/firestore";
+import { useAuth, useFirestore } from "@/firebase";
 import { Loader2 } from "lucide-react";
 
 const formSchema = z.object({
@@ -28,6 +29,7 @@ const formSchema = z.object({
 export default function LoginPage() {
   const router = useRouter();
   const auth = useAuth();
+  const firestore = useFirestore();
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
 
@@ -39,11 +41,43 @@ export default function LoginPage() {
     },
   });
 
+  async function createUserProfileIfNotExists(userId: string, email: string | null, displayName: string | null) {
+    if (!firestore) return;
+    const userDocRef = doc(firestore, "users", userId);
+    const userDoc = await getDoc(userDocRef);
+
+    if (!userDoc.exists()) {
+      try {
+        await setDoc(userDocRef, {
+          email: email,
+          displayName: displayName || email, // Default display name to email
+          registrationDate: Timestamp.now(),
+        });
+      } catch (error) {
+        console.error("Error creating user profile document:", error);
+        // Optional: Show a toast to the user that profile creation failed
+        toast({
+            title: "Profile Creation Failed",
+            description: "Could not create your user profile in the database.",
+            variant: "destructive",
+        });
+      }
+    }
+  }
+
+
   function onSubmit(values: z.infer<typeof formSchema>) {
     startTransition(async () => {
       try {
-        await signInWithEmailAndPassword(auth, values.email, values.password);
+        const userCredential = await signInWithEmailAndPassword(auth, values.email, values.password);
         
+        // After successful login, check and create profile if it doesn't exist
+        await createUserProfileIfNotExists(
+          userCredential.user.uid,
+          userCredential.user.email,
+          userCredential.user.displayName
+        );
+
         toast({
           title: "Success",
           description: "You are now logged in.",
