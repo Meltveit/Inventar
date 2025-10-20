@@ -1,100 +1,139 @@
 /**
- * @fileoverview Firestore Security Rules for StockPilot.
+ * @fileoverview Firestore Security Rules for StockPilot application.
  *
  * Core Philosophy:
- * This ruleset enforces a strict user-ownership model. Each user has full
- * control over their profile, inventory items, and stock count logs.
- * No cross-user access is permitted.
+ * This ruleset enforces a strict user-ownership model for all data. Each user has full
+ * control over their own data tree, while other users cannot access it. All reads and writes
+ * are validated against the authenticated user's UID.
  *
  * Data Structure:
- * All data is nested under /users/{userId}. This includes:
- * - User profile information at the root level.
- * - Inventory items stored in a subcollection /users/{userId}/inventory/{inventoryItemId}.
- * - Stock count logs stored in a subcollection /users/{userId}/inventory/{inventoryItemId}/stockCountLogs/{stockCountLogId}.
+ * Data is organized hierarchically under `/users/{userId}`. This structure ensures that
+ * all data is scoped to a specific user.
+ *   - `/users/{userId}`: User profile information.
+ *   - `/users/{userId}/inventory/{inventoryItemId}`: Inventory items owned by the user.
+ *   - `/users/{userId}/inventory/{inventoryItemId}/stockCountLogs/{stockCountLogId}`: Stock count logs for each inventory item.
+ *   - `/users/{userId}/suppliers/{supplierId}`: Suppliers associated with the user.
  *
  * Key Security Decisions:
- * - Users can only access their own data.
- * - Listing of all users is disallowed.
- * - No administrative roles are defined.
+ * - Users can only access their own data. No cross-user access is permitted.
+ * - User listing is not allowed.
  *
  * Denormalization for Authorization:
- * The data model leverages path-based ownership. The userId is embedded in the
- * document path itself, removing the need for additional document reads to
- * verify ownership.
+ * The `userId` field within the documents in the `/users/{userId}/inventory/{inventoryItemId}`,
+ * `/users/{userId}/inventory/{inventoryItemId}/stockCountLogs/{stockCountLogId}`, and `/users/{userId}/suppliers/{supplierId}`
+ * collections is used to enforce ownership. This avoids the need for complex queries or additional reads.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Controls access to user profile information.
-     * @path /users/{userId}
-     * @allow (create) - User with UID 'user_abc' can create their profile at /users/user_abc if the document 'id' field also contains 'user_abc'.
-     * @allow (get, update, delete) - User with UID 'user_abc' can read, update, and delete their profile at /users/user_abc.
-     * @deny (create) - User with UID 'user_xyz' cannot create a profile at /users/user_abc.
-     * @deny (get, update, delete) - User with UID 'user_xyz' cannot read, update, or delete the profile at /users/user_abc.
-     * @principle Enforces document ownership for all operations.
+     * @description Checks if the current user is signed in.
+     * @return {bool} True if the user is signed in, false otherwise.
+     */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /**
+     * @description Checks if the authenticated user ID matches the provided user ID.
+     * @param {string} userId The user ID to compare against the authenticated user's UID.
+     * @return {bool} True if the user IDs match, false otherwise.
+     */
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    /**
+     * @description Checks if the authenticated user is the owner and the resource exists.
+     * @param {string} userId The user ID to compare against the authenticated user's UID.
+     * @return {bool} True if the user IDs match and the resource exists.
+     */
+    function isExistingOwner(userId) {
+      return isOwner(userId) && resource != null;
+    }
+
+    /**
+     * @description Security rules for user profile documents.
+     * @path /databases/{database}/documents/users/{userId}
+     * @allow (create) User with UID 'user123' can create their own profile.
+     * @deny (create) User with UID 'user123' cannot create a profile with a different ID 'user456'.
+     * @allow (get) User with UID 'user123' can read their own profile.
+     * @deny (get) User with UID 'user123' cannot read another user's profile (e.g., 'user456').
+     * @allow (update) User with UID 'user123' can update their own profile.
+     * @deny (update) User with UID 'user123' cannot update another user's profile (e.g., 'user456').
+     * @allow (delete) User with UID 'user123' can delete their own profile.
+     * @deny (delete) User with UID 'user123' cannot delete another user's profile (e.g., 'user456').
+     * @principle Enforces document ownership for writes and restricts access to a user's own data.
      */
     match /users/{userId} {
-      function isOwner(userId) {
-        return request.auth != null && request.auth.uid == userId;
-      }
-      function isExistingOwner(userId) {
-        return isOwner(userId) && resource != null;
-      }
-
       allow get: if isOwner(userId);
-      allow list: if false; // Listing all users is not permitted.
-      allow create: if isOwner(userId) && request.resource.data.id == userId;
-      allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id; //Enforce immutability of userId.
+      allow list: if false;
+      allow create: if isOwner(userId);
+      allow update: if isExistingOwner(userId);
       allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Controls access to inventory items for a specific user.
-     * @path /users/{userId}/inventory/{inventoryItemId}
-     * @allow (create) - User with UID 'user_abc' can create an inventory item under their profile.
-     * @allow (get, list, update, delete) - User with UID 'user_abc' can read, list, update, and delete their own inventory items.
-     * @deny (create) - User with UID 'user_xyz' cannot create an inventory item under /users/user_abc.
-     * @deny (get, list, update, delete) - User with UID 'user_xyz' cannot read, list, update, or delete inventory items under /users/user_abc.
-     * @principle Enforces document ownership for all operations within a user's inventory.
+     * @description Security rules for inventory items under a user.
+     * @path /databases/{database}/documents/users/{userId}/inventory/{inventoryItemId}
+     * @allow (create) User with UID 'user123' can create an inventory item under their profile.
+     * @deny (create) User with UID 'user123' cannot create an inventory item under another user's profile (e.g., 'user456').
+     * @allow (get) User with UID 'user123' can read their own inventory item.
+     * @deny (get) User with UID 'user123' cannot read another user's inventory item (e.g., 'user456').
+     * @allow (update) User with UID 'user123' can update their own inventory item.
+     * @deny (update) User with UID 'user123' cannot update another user's inventory item (e.g., 'user456').
+     * @allow (delete) User with UID 'user123' can delete their own inventory item.
+     * @deny (delete) User with UID 'user123' cannot delete another user's inventory item (e.g., 'user456').
+     * @principle Enforces document ownership for writes and restricts access to a user's own data.
      */
     match /users/{userId}/inventory/{inventoryItemId} {
-      function isOwner(userId) {
-        return request.auth != null && request.auth.uid == userId;
-      }
-      function isExistingOwner(userId) {
-        return isOwner(userId) && resource != null;
-      }
-
       allow get: if isOwner(userId);
       allow list: if isOwner(userId);
       allow create: if isOwner(userId) && request.resource.data.userId == userId;
-      allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId; //Enforce immutability of userId.
+      allow update: if isExistingOwner(userId) && resource.data.userId == userId;
       allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Controls access to stock count logs for a specific inventory item.
-     * @path /users/{userId}/inventory/{inventoryItemId}/stockCountLogs/{stockCountLogId}
-     * @allow (create) - User with UID 'user_abc' can create a stock count log under their inventory item.
-     * @allow (get, list, update, delete) - User with UID 'user_abc' can read, list, update, and delete their own stock count logs.
-     * @deny (create) - User with UID 'user_xyz' cannot create a stock count log under /users/user_abc.
-     * @deny (get, list, update, delete) - User with UID 'user_xyz' cannot read, list, update, or delete stock count logs under /users/user_abc.
-     * @principle Enforces document ownership for all operations within a user's inventory item's stock count logs.
+     * @description Security rules for stock count logs under an inventory item.
+     * @path /databases/{database}/documents/users/{userId}/inventory/{inventoryItemId}/stockCountLogs/{stockCountLogId}
+     * @allow (create) User with UID 'user123' can create a stock count log under their inventory item.
+     * @deny (create) User with UID 'user123' cannot create a stock count log under another user's inventory item (e.g., 'user456').
+     * @allow (get) User with UID 'user123' can read their own stock count log.
+     * @deny (get) User with UID 'user123' cannot read another user's stock count log (e.g., 'user456').
+     * @allow (update) User with UID 'user123' can update their own stock count log.
+     * @deny (update) User with UID 'user123' cannot update another user's stock count log (e.g., 'user456').
+     * @allow (delete) User with UID 'user123' can delete their own stock count log.
+     * @deny (delete) User with UID 'user123' cannot delete another user's stock count log (e.g., 'user456').
+     * @principle Enforces document ownership for writes and restricts access to a user's own data.
      */
     match /users/{userId}/inventory/{inventoryItemId}/stockCountLogs/{stockCountLogId} {
-      function isOwner(userId) {
-        return request.auth != null && request.auth.uid == userId;
-      }
-      function isExistingOwner(userId) {
-        return isOwner(userId) && resource != null;
-      }
-
       allow get: if isOwner(userId);
       allow list: if isOwner(userId);
       allow create: if isOwner(userId) && request.resource.data.userId == userId;
-      allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId; //Enforce immutability of userId.
+      allow update: if isExistingOwner(userId) && resource.data.userId == userId;
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description Security rules for suppliers under a user.
+     * @path /databases/{database}/documents/users/{userId}/suppliers/{supplierId}
+     * @allow (create) User with UID 'user123' can create a supplier under their profile.
+     * @deny (create) User with UID 'user123' cannot create a supplier under another user's profile (e.g., 'user456').
+     * @allow (get) User with UID 'user123' can read their own supplier.
+     * @deny (get) User with UID 'user123' cannot read another user's supplier (e.g., 'user456').
+     * @allow (update) User with UID 'user123' can update their own supplier.
+     * @deny (update) User with UID 'user123' cannot update another user's supplier (e.g., 'user456').
+     * @allow (delete) User with UID 'user123' can delete their own supplier.
+     * @deny (delete) User with UID 'user123' cannot delete another user's supplier (e.g., 'user456').
+     * @principle Enforces document ownership for writes and restricts access to a user's own data.
+     */
+    match /users/{userId}/suppliers/{supplierId} {
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.userId == userId;
+      allow update: if isExistingOwner(userId) && resource.data.userId == userId;
       allow delete: if isExistingOwner(userId);
     }
   }
