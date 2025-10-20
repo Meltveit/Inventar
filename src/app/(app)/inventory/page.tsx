@@ -43,11 +43,15 @@ export default function InventoryPage() {
             setItems(fetchedItems);
         } catch (error) {
             console.error("Error fetching inventory:", error);
-            toast({
-                title: "Error",
-                description: "Could not fetch inventory items.",
-                variant: "destructive"
-            });
+            // The global error handler will show a more detailed error for permissions.
+            // We can show a generic one here for other cases.
+            if (!(error instanceof Error && error.name === 'FirebaseError')) {
+              toast({
+                  title: "Error",
+                  description: "Could not fetch inventory items.",
+                  variant: "destructive"
+              });
+            }
         } finally {
             setIsLoading(false);
         }
@@ -79,17 +83,11 @@ export default function InventoryPage() {
         if (!user || !selectedItem) return;
 
         startDeleteTransition(async () => {
-            try {
-                await deleteInventoryItem(user.uid, selectedItem.id);
-                toast({ title: "Success", description: "Item deleted successfully." });
-                await fetchItems(); // Re-fetch items
-            } catch (error) {
-                console.error("Error deleting item:", error);
-                toast({ title: "Error", description: "Failed to delete item.", variant: "destructive" });
-            } finally {
-                setIsAlertOpen(false);
-                setSelectedItem(null);
-            }
+            deleteInventoryItem(user.uid, selectedItem.id);
+            toast({ title: "Success", description: "Item deletion initiated." });
+            await fetchItems(); // Re-fetch items optimistically
+            setIsAlertOpen(false);
+            setSelectedItem(null);
         });
     };
 

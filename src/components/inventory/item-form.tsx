@@ -74,7 +74,13 @@ export function ItemForm({ isOpen, setIsOpen, item, onFormSuccess }: ItemFormPro
 
   useEffect(() => {
     if (user?.uid) {
-      getSuppliers(user.uid).then(setSuppliers);
+        getSuppliers(user.uid)
+            .then(setSuppliers)
+            .catch(error => {
+                // The permission error is handled globally, but we might want to log other errors
+                // or show a specific UI state for the supplier dropdown.
+                console.error("Could not fetch suppliers for form dropdown:", error);
+            });
     }
   }, [user]);
 
@@ -107,26 +113,21 @@ export function ItemForm({ isOpen, setIsOpen, item, onFormSuccess }: ItemFormPro
     }
 
     startTransition(async () => {
-        try {
-            const data = {
-                ...values,
-                expirationDate: new Date(values.expirationDate),
-            };
+        const data = {
+            ...values,
+            expirationDate: new Date(values.expirationDate),
+        };
 
-            if (isEditMode && item) {
-                await updateInventoryItem(user.uid, item.id, data);
-                toast({ title: "Success", description: "Item updated successfully." });
-            } else {
-                await addInventoryItem(user.uid, data);
-                toast({ title: "Success", description: "Item added successfully." });
-            }
-            await onFormSuccess();
-            setIsOpen(false);
-        } catch (error) {
-            console.error("Form submission error:", error);
-            const action = isEditMode ? "update" : "add";
-            toast({ title: "Error", description: `Failed to ${action} item.`, variant: "destructive" });
+        if (isEditMode && item) {
+            updateInventoryItem(user.uid, item.id, data);
+            toast({ title: "Success", description: "Item update initiated." });
+        } else {
+            addInventoryItem(user.uid, data);
+            toast({ title: "Success", description: "Item add initiated." });
         }
+        
+        await onFormSuccess();
+        setIsOpen(false);
     });
   };
 

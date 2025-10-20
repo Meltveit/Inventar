@@ -88,21 +88,15 @@ export function SupplierForm({ isOpen, setIsOpen, supplier, onFormSuccess }: Sup
     }
 
     startTransition(async () => {
-        try {
-            if (isEditMode && supplier) {
-                await updateSupplier(user.uid, supplier.id, values);
-                toast({ title: "Success", description: "Supplier updated successfully." });
-            } else {
-                await addSupplier(user.uid, values);
-                toast({ title: "Success", description: "Supplier added successfully." });
-            }
-            await onFormSuccess();
-            setIsOpen(false);
-        } catch (error) {
-            console.error("Form submission error:", error);
-            const action = isEditMode ? "update" : "add";
-            toast({ title: "Error", description: `Failed to ${action} supplier.`, variant: "destructive" });
+        if (isEditMode && supplier) {
+            updateSupplier(user.uid, supplier.id, values);
+            toast({ title: "Success", description: "Supplier update initiated." });
+        } else {
+            addSupplier(user.uid, values);
+            toast({ title: "Success", description: "Supplier add initiated." });
         }
+        await onFormSuccess();
+        setIsOpen(false);
     });
   };
 

@@ -75,16 +75,11 @@ export function StockTable({ initialItems }: StockTableProps) {
     }
 
     startTransition(async () => {
-      try {
-        await updateStockCounts(user.uid, changedItems);
-        toast({ title: "Success", description: "Stock count updated successfully." });
+        updateStockCounts(user.uid, changedItems);
+        toast({ title: "Success", description: "Stock count update initiated." });
         form.reset({
             items: values.items.map(item => ({...item, previousQuantity: item.newQuantity}))
         });
-      } catch (error) {
-        console.error("Error updating stock counts:", error);
-        toast({ title: "Error", description: "Failed to update stock count.", variant: "destructive" });
-      }
     });
   };
 

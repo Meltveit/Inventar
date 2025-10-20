@@ -43,11 +43,13 @@ export default function SuppliersPage() {
             setSuppliers(fetchedSuppliers);
         } catch (error) {
             console.error("Error fetching suppliers:", error);
-            toast({
-                title: "Error",
-                description: "Could not fetch suppliers.",
-                variant: "destructive"
-            });
+            if (!(error instanceof Error && error.name === 'FirebaseError')) {
+                toast({
+                    title: "Error",
+                    description: "Could not fetch suppliers.",
+                    variant: "destructive"
+                });
+            }
         } finally {
             setIsLoading(false);
         }
@@ -78,17 +80,11 @@ export default function SuppliersPage() {
         if (!user || !selectedSupplier) return;
 
         startDeleteTransition(async () => {
-            try {
-                await deleteSupplier(user.uid, selectedSupplier.id);
-                toast({ title: "Success", description: "Supplier deleted successfully." });
-                await fetchSuppliers(); // Re-fetch suppliers
-            } catch (error) {
-                console.error("Error deleting supplier:", error);
-                toast({ title: "Error", description: "Failed to delete supplier.", variant: "destructive" });
-            } finally {
-                setIsAlertOpen(false);
-                setSelectedSupplier(null);
-            }
+            deleteSupplier(user.uid, selectedSupplier.id);
+            toast({ title: "Success", description: "Supplier deletion initiated." });
+            await fetchSuppliers(); // Re-fetch suppliers
+            setIsAlertOpen(false);
+            setSelectedSupplier(null);
         });
     };
 
