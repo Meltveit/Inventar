@@ -265,10 +265,20 @@ export const getDashboardStats = async (userId: string) => {
     
     return { totalProducts, expiredBatches, nearExpiryBatches, lowStockProducts };
   } catch (error) {
-    // getAllBatches will throw a permission error which we don't need to re-throw
+    // The underlying functions (getProducts, getAllBatches) are already
+    // configured to emit a detailed FirestorePermissionError. We can just re-throw
+    // the error to let the caller handle it, or return a default state.
+    // Re-throwing is often better for visibility in UI components.
+    if (error instanceof FirestorePermissionError) {
+        // We can just let this specific error bubble up.
+        throw error;
+    }
+    // For other unexpected errors, we can log them.
     console.error(
-      'Could not calculate dashboard stats due to a data fetching error.'
+      'An unexpected error occurred while calculating dashboard stats:',
+      error
     );
+    // And then return a safe default state.
     return { totalProducts: 0, expiredBatches: 0, nearExpiryBatches: 0, lowStockProducts: 0 };
   }
 };
