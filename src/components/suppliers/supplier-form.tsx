@@ -34,7 +34,7 @@ import { useUser } from "@/firebase";
 const formSchema = z.object({
   name: z.string().min(1, "Name is required"),
   contactPerson: z.string().optional(),
-  email: z.string().email("Invalid email address"),
+  email: z.string().email("Invalid email address").optional().or(z.literal('')),
   phone: z.string().optional(),
 });
 
@@ -67,7 +67,7 @@ export function SupplierForm({ isOpen, setIsOpen, supplier, onFormSuccess }: Sup
         form.reset({
           name: supplier.name,
           contactPerson: supplier.contactPerson || "",
-          email: supplier.email,
+          email: supplier.email || "",
           phone: supplier.phone || "",
         });
       } else {
@@ -145,7 +145,7 @@ export function SupplierForm({ isOpen, setIsOpen, supplier, onFormSuccess }: Sup
                 name="email"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Email</FormLabel>
+                    <FormLabel>Email (Optional)</FormLabel>
                     <FormControl>
                       <Input type="email" placeholder="contact@acme.com" {...field} />
                     </FormControl>

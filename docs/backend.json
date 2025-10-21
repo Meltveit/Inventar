@@ -157,7 +157,7 @@
           "description": "Phone number of the supplier."
         }
       },
-      "required": ["userId", "name", "email"]
+      "required": ["userId", "name"]
     },
     "GoodsReceipt": {
       "title": "GoodsReceipt",
@@ -196,6 +196,7 @@
             "type": "object",
             "properties": {
               "productName": {"type": "string"},
+              "category": {"type": "string"},
               "quantity": {"type": "number"},
               "expirationDate": {"type": "string", "format": "date-time"}
             }
