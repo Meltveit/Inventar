@@ -68,6 +68,7 @@ export type GoodsReceiptFormValues = {
 // Snapshot of an item in a receipt
 export type GoodsReceiptItemSnapshot = {
   productName: string;
+  category: string;
   quantity: number;
   expirationDate: Date | Timestamp;
 }

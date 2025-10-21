@@ -519,7 +519,10 @@ export const processGoodsReceipt = async (userId: string, receiptData: GoodsRece
         const supplierDocs = await getDocs(suppliersColRef); // Not in transaction, but ok for this read
         const supplierMap = new Map(supplierDocs.docs.map(doc => [doc.id, doc.data().name]));
 
-        const newReceiptRef = doc(collection(db, `users/${userId}/goodsReceipts`));
+        const newReceiptRef = receiptIdToOverwrite
+            ? doc(db, `users/${userId}/goodsReceipts`, receiptIdToOverwrite)
+            : doc(collection(db, `users/${userId}/goodsReceipts`));
+
         const totalQuantity = receiptData.items.reduce((sum, item) => sum + item.quantity, 0);
         
         const goodsReceiptDoc: Omit<GoodsReceipt, 'id'> = {
@@ -531,6 +534,7 @@ export const processGoodsReceipt = async (userId: string, receiptData: GoodsRece
             totalQuantity: totalQuantity,
             items: receiptData.items.map(i => ({ 
                 productName: i.productName, 
+                category: i.category || 'Ukategorisert',
                 quantity: i.quantity, 
                 expirationDate: Timestamp.fromDate(i.expirationDate) 
             }) as GoodsReceiptItemSnapshot),

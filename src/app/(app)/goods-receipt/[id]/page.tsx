@@ -112,6 +112,7 @@ export default function GoodsReceiptDetailPage() {
                 productName: item.productName,
                 quantity: item.quantity,
                 expirationDate: item.expirationDate instanceof Date ? item.expirationDate : item.expirationDate.toDate(),
+                category: item.category,
                 // We need to figure out productId and category based on name
                 // This will be handled inside the form component logic
             })),
@@ -188,6 +189,7 @@ export default function GoodsReceiptDetailPage() {
                                 <TableHeader>
                                     <TableRow>
                                         <TableHead>Produktnavn</TableHead>
+                                        <TableHead>Kategori</TableHead>
                                         <TableHead className="text-right">Kvantitet</TableHead>
                                         <TableHead className="text-right">Utløpsdato</TableHead>
                                     </TableRow>
@@ -196,6 +198,7 @@ export default function GoodsReceiptDetailPage() {
                                     {receipt.items.map((item: GoodsReceiptItemSnapshot, index) => (
                                         <TableRow key={index}>
                                             <TableCell className="font-medium">{item.productName}</TableCell>
+                                            <TableCell>{item.category}</TableCell>
                                             <TableCell className="text-right">{item.quantity}</TableCell>
                                             <TableCell className="text-right">
                                                 {format(item.expirationDate instanceof Date ? item.expirationDate : item.expirationDate.toDate(), "dd.MM.yyyy")}
