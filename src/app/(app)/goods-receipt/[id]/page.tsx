@@ -6,7 +6,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useUser } from '@/firebase';
 import { getGoodsReceiptById, deleteGoodsReceipt } from '@/lib/firebase/firestore-client';
 import { exportSingleGoodsReceiptToPDF } from '@/lib/pdf-export';
-import type { GoodsReceipt, GoodsReceiptItem, GoodsReceiptFormValues } from '@/lib/types';
+import type { GoodsReceipt, GoodsReceiptItemSnapshot, GoodsReceiptFormValues } from '@/lib/types';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -193,7 +193,7 @@ export default function GoodsReceiptDetailPage() {
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {receipt.items.map((item: GoodsReceiptItem, index) => (
+                                    {receipt.items.map((item: GoodsReceiptItemSnapshot, index) => (
                                         <TableRow key={index}>
                                             <TableCell className="font-medium">{item.productName}</TableCell>
                                             <TableCell className="text-right">{item.quantity}</TableCell>
@@ -238,5 +238,3 @@ export default function GoodsReceiptDetailPage() {
         </>
     );
 }
-
-    
