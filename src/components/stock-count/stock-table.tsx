@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useTransition } from "react";
@@ -30,7 +29,6 @@ const formSchema = z.object({
       productId: z.string(),
       productName: z.string(),
       batchNumber: z.string(),
-      expirationDate: z.date(),
       newQuantity: z.coerce.number().min(0, "Must be 0 or more"),
       previousQuantity: z.number(),
     })
@@ -39,9 +37,10 @@ const formSchema = z.object({
 
 type StockTableProps = {
   initialBatches: Batch[];
+  onStockUpdated: () => void;
 };
 
-export function StockTable({ initialBatches }: StockTableProps) {
+export function StockTable({ initialBatches, onStockUpdated }: StockTableProps) {
   const { user } = useUser();
   const [isPending, startTransition] = useTransition();
   const { toast } = useToast();
@@ -52,9 +51,8 @@ export function StockTable({ initialBatches }: StockTableProps) {
       batches: initialBatches.map((batch) => ({
         batchId: batch.id,
         productId: batch.productId,
-        productName: batch.productName || 'Unknown Product',
+        productName: batch.productName || 'N/A',
         batchNumber: batch.batchNumber,
-        expirationDate: batch.expirationDate as Date,
         newQuantity: batch.quantity,
         previousQuantity: batch.quantity,
       })),
@@ -72,21 +70,24 @@ export function StockTable({ initialBatches }: StockTableProps) {
         return;
     }
 
-    const changedBatches = values.batches.filter(
-        (batch) => batch.newQuantity !== batch.previousQuantity
+    const changedItems = values.batches.filter(
+        (item) => item.newQuantity !== item.previousQuantity
     );
 
-    if (changedBatches.length === 0) {
+    if (changedItems.length === 0) {
         toast({ title: "No Changes", description: "No batch quantities were changed." });
         return;
     }
 
     startTransition(async () => {
-        updateStockCounts(user.uid, changedBatches);
+        updateStockCounts(user.uid, changedItems.map(b => ({
+            batchId: b.batchId,
+            productId: b.productId,
+            newQuantity: b.newQuantity,
+            previousQuantity: b.previousQuantity
+        })));
         toast({ title: "Success", description: "Stock count update initiated." });
-        form.reset({
-            batches: values.batches.map(batch => ({...batch, previousQuantity: batch.newQuantity}))
-        });
+        onStockUpdated();
     });
   };
 
@@ -97,19 +98,19 @@ export function StockTable({ initialBatches }: StockTableProps) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Product</TableHead>
+                <TableHead>Product Name</TableHead>
                 <TableHead>Batch Number</TableHead>
-                <TableHead>Expires</TableHead>
-                <TableHead className="w-40 text-center">Current Qty</TableHead>
+                <TableHead>Expiration</TableHead>
+                <TableHead className="w-40 text-center">Current Quantity</TableHead>
                 <TableHead className="w-48 text-center">New Count</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {fields.map((field, index) => (
                 <TableRow key={field.id}>
-                  <TableCell className="font-medium">{field.productName}</TableCell>
-                  <TableCell>{field.batchNumber}</TableCell>
-                  <TableCell>{format(field.expirationDate, 'MM/dd/yyyy')}</TableCell>
+                  <TableCell className="font-medium">{initialBatches[index].productName}</TableCell>
+                  <TableCell>{initialBatches[index].batchNumber}</TableCell>
+                   <TableCell>{format(initialBatches[index].expirationDate as Date, 'yyyy-MM-dd')}</TableCell>
                   <TableCell className="text-center">{field.previousQuantity}</TableCell>
                   <TableCell>
                     <FormField

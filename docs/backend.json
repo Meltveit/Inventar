@@ -1,4 +1,3 @@
-
 {
   "entities": {
     "UserProfile": {
@@ -30,7 +29,7 @@
     "Product": {
       "title": "Product",
       "type": "object",
-      "description": "Represents a product template, which acts as a parent for multiple batches.",
+      "description": "Represents a product template, containing general information but no stock details.",
       "properties": {
         "userId": {
           "type": "string",
@@ -45,8 +44,8 @@
           "description": "Category of the product."
         },
         "supplierId": {
-            "type": "string",
-            "description": "Optional reference to the default Supplier ID for this product."
+          "type": "string",
+          "description": "Optional reference to the Supplier ID."
         }
       },
       "required": [
@@ -58,11 +57,11 @@
     "Batch": {
       "title": "Batch",
       "type": "object",
-      "description": "Represents a specific batch of a product with its own quantity and expiration date.",
+      "description": "Represents a specific batch of a product, with quantity and expiration date.",
       "properties": {
         "userId": {
           "type": "string",
-          "description": "The UID of the user who owns this batch. Denormalized for security rules."
+          "description": "The UID of the user who owns this batch."
         },
         "productId": {
           "type": "string",
@@ -70,7 +69,7 @@
         },
         "batchNumber": {
           "type": "string",
-          "description": "A unique, auto-generated number for this batch (e.g., YYYYMMDD-XXX)."
+          "description": "A unique identifier for this batch, e.g., based on received date."
         },
         "quantity": {
           "type": "number",
@@ -78,13 +77,13 @@
         },
         "expirationDate": {
           "type": "string",
-          "format": "date-time",
-          "description": "Expiration date of this batch."
+          "description": "Expiration date of this batch.",
+          "format": "date-time"
         },
         "receivedDate": {
           "type": "string",
-          "format": "date-time",
-          "description": "Date this batch was received."
+          "description": "Date the batch was received.",
+          "format": "date-time"
         }
       },
       "required": [
@@ -101,6 +100,14 @@
       "type": "object",
       "description": "Represents a log entry for stock count changes for a specific batch.",
       "properties": {
+        "batchId": {
+          "type": "string",
+          "description": "Reference to the Batch ID."
+        },
+        "productId": {
+            "type": "string",
+            "description": "Reference to the Product ID."
+        },
         "userId": {
           "type": "string",
           "description": "The UID of the user performing the count."
@@ -124,6 +131,8 @@
         }
       },
       "required": [
+        "batchId",
+        "productId",
         "userId",
         "countDate",
         "oldQuantity",
@@ -158,52 +167,6 @@
         }
       },
       "required": ["userId", "name"]
-    },
-    "GoodsReceipt": {
-      "title": "GoodsReceipt",
-      "type": "object",
-      "description": "Represents a historical record of a single goods receipt event.",
-      "properties": {
-        "userId": {
-          "type": "string",
-          "description": "The UID of the user who performed the receipt."
-        },
-        "supplierId": {
-          "type": "string",
-          "description": "ID of the supplier, if any."
-        },
-        "supplierName": {
-          "type": "string",
-          "description": "Denormalized name of the supplier for display."
-        },
-        "receivedDate": {
-          "type": "string",
-          "format": "date-time",
-          "description": "The date the goods were received."
-        },
-        "totalItems": {
-            "type": "number",
-            "description": "The number of distinct product lines in the receipt."
-        },
-        "totalQuantity": {
-            "type": "number",
-            "description": "The total number of individual units received."
-        },
-        "items": {
-          "type": "array",
-          "description": "A snapshot of the items that were received.",
-          "items": {
-            "type": "object",
-            "properties": {
-              "productName": {"type": "string"},
-              "category": {"type": "string"},
-              "quantity": {"type": "number"},
-              "expirationDate": {"type": "string", "format": "date-time"}
-            }
-          }
-        }
-      },
-      "required": ["userId", "receivedDate", "totalItems", "totalQuantity", "items"]
     }
   },
   "auth": {
@@ -214,27 +177,23 @@
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Stores public-facing user profile information. The `userId` path parameter corresponds to the user's Firebase Authentication UID."
+      "description": "Stores public-facing user profile information."
     },
     "/users/{userId}/products/{productId}": {
       "schema": { "$ref": "#/entities/Product" },
-      "description": "Stores product templates for a user. Each product is a parent document for its batches."
+      "description": "Stores product templates for a specific user."
     },
     "/users/{userId}/products/{productId}/batches/{batchId}": {
       "schema": { "$ref": "#/entities/Batch" },
-      "description": "Stores individual batches for a specific product. This allows multiple batches with different expiration dates for the same product."
+      "description": "Stores individual batches of a product, each with its own stock info."
     },
-    "/users/{userId}/products/{productId}/batches/{batchId}/stockCountLogs/{stockCountLogId}": {
+    "/users/{userId}/products/{productId}/batches/{batchId}/stockCountLogs/{logId}": {
       "schema": { "$ref": "#/entities/StockCountLog" },
-      "description": "Logs changes to a specific batch's quantity after a stock count."
+      "description": "Logs stock count adjustments for a specific batch."
     },
     "/users/{userId}/suppliers/{supplierId}": {
       "schema": { "$ref": "#/entities/Supplier" },
       "description": "Stores suppliers for a specific user."
-    },
-    "/users/{userId}/goodsReceipts/{goodsReceiptId}": {
-        "schema": { "$ref": "#/entities/GoodsReceipt" },
-        "description": "Stores a historical log of all goods receipts for a user."
     }
   }
 }

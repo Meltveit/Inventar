@@ -32,14 +32,22 @@ export function NotificationGenerator() {
         const { expiringItems, expiredItems } = await getItemsForNotification(user.uid);
         
         const input = {
-          expiringItems: expiringItems.map(item => ({...item, expirationDate: (item.expirationDate as Date).toISOString(), quantity: item.quantity || 0, name: item.productName || 'Unknown'})),
-          expiredItems: expiredItems.map(item => ({...item, expirationDate: (item.expirationDate as Date).toISOString(), quantity: item.quantity || 0, name: item.productName || 'Unknown'})),
+          expiringItems: expiringItems.map(item => ({
+              name: item.productName || 'Unknown Product', 
+              expirationDate: (item.expirationDate as Date).toISOString(), 
+              quantity: item.quantity || 0
+          })),
+          expiredItems: expiredItems.map(item => ({
+              name: item.productName || 'Unknown Product', 
+              expirationDate: (item.expirationDate as Date).toISOString(), 
+              quantity: item.quantity || 0
+          })),
         };
 
         if (input.expiringItems.length === 0 && input.expiredItems.length === 0) {
             toast({
                 title: "No Items to Report",
-                description: "There are no expired or soon-to-expire items.",
+                description: "There are no expired or soon-to-expire items to report.",
             });
             return;
         }

@@ -1,4 +1,3 @@
-
 import type { Timestamp } from "firebase/firestore";
 
 export type UserProfile = {
@@ -8,31 +7,38 @@ export type UserProfile = {
   registrationDate?: Date | Timestamp;
 };
 
-// Represents a product template
+// Represents a product template, without stock information
 export type Product = {
   id: string;
-  userId: string;
   name: string;
   category: string;
+  userId: string;
   supplierId?: string;
-  supplierName?: string; // For display
-  totalQuantity: number; // Aggregated from all batches
+  supplierName?: string; // For display purposes
+  totalQuantity?: number; // Aggregated from batches, for display
 };
 
-// Represents a specific batch of a product
+// Represents a specific batch of a product, with stock information
 export type Batch = {
   id: string;
-  userId: string;
   productId: string;
   productName?: string; // For display
   batchNumber: string;
   quantity: number;
   expirationDate: Date | Timestamp;
   receivedDate: Date | Timestamp;
+  userId: string;
 };
+
+// Replaces the old InventoryItem
+export type InventoryItem = Product & {
+    batches: Batch[];
+}
 
 export type StockLog = {
   id: string;
+  batchId: string; // Changed from inventoryItemId
+  productId: string;
   userId: string;
   countDate: Date | Timestamp;
   oldQuantity: number;
@@ -49,46 +55,48 @@ export type Supplier = {
   phone?: string;
 };
 
-// Types for the Goods Receipt Form
-export type GoodsReceiptItem = {
-  productId?: string;
-  productName: string;
-  isNewProduct?: boolean;
-  category?: string;
-  quantity: number;
-  expirationDate: Date;
-};
-
+// Represents the data structure for the goods receipt form
 export type GoodsReceiptFormValues = {
-  supplierId?: string;
-  receivedDate: Date;
-  items: GoodsReceiptItem[];
+    receivedDate: Date;
+    supplierId?: string;
+    items: {
+        productId?: string;
+        productName: string;
+        isNewProduct: boolean;
+        category?: string;
+        quantity: number;
+        expirationDate: Date;
+    }[];
 };
 
-// Snapshot of an item in a receipt
+
+// Represents a snapshot of an item within a goods receipt document
 export type GoodsReceiptItemSnapshot = {
-  productName: string;
-  category: string;
-  quantity: number;
-  expirationDate: Date | Timestamp;
-}
-
-// Type for the stored GoodsReceipt document
-export type GoodsReceipt = {
-  id: string;
-  userId: string;
-  supplierId?: string;
-  supplierName?: string; // Denormalized for display
-  receivedDate: Date | Timestamp;
-  totalItems: number;
-  totalQuantity: number;
-  items: GoodsReceiptItemSnapshot[]; // A copy of the items for history
+    productId: string;
+    productName: string;
+    category: string;
+    quantity: number;
+    expirationDate: Date | Timestamp;
 };
 
-// Type for displaying history in the table
+
+// Represents the full goods receipt document stored in Firestore
+export type GoodsReceipt = {
+    id: string;
+    userId: string;
+    receivedDate: Date | Timestamp;
+    supplierId?: string;
+    supplierName?: string;
+    totalItems: number;
+    totalQuantity: number;
+    items: GoodsReceiptItemSnapshot[];
+};
+
+
+// A summarized version for the history list view
 export type GoodsReceiptHistory = {
     id: string;
-    receivedDate: Date;
+    receivedDate: Date | Timestamp;
     supplierName: string;
     totalItems: number;
     totalQuantity: number;

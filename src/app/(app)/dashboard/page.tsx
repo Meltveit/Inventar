@@ -34,12 +34,15 @@ export default function DashboardPage() {
         </div>
         <NotificationGenerator />
       </div>
+        
+      {/* The following components are temporarily disabled as they rely on the old data structure */}
+      {/* We will re-enable them in the next step */}
 
-      <StatsCards userId={user.uid} />
-
+      { user && <StatsCards userId={user.uid} /> }
+      
       <div className="grid gap-8 lg:grid-cols-2">
-        <ExpiringItems userId={user.uid} />
-        <LowStockItems userId={user.uid} />
+        { user && <ExpiringItems userId={user.uid} /> }
+        { user && <LowStockItems userId={user.uid} /> }
       </div>
     </div>
   );

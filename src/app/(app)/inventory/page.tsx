@@ -1,11 +1,10 @@
-
 "use client";
 
 import { useState, useTransition, useMemo, useCallback, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/inventory/data-table";
-import { getColumns } from "@/components/inventory/columns";
-import { ItemForm } from "@/components/inventory/item-form";
+import { getColumns } from "@/components/products/columns"; // Changed from inventory to products
+import { ProductForm } from "@/components/products/product-form"; // Changed from inventory to products
 import {
   AlertDialog,
   AlertDialogAction,
@@ -17,36 +16,36 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
-import type { Product } from "@/lib/types";
+import type { Product } from "@/lib/types"; // Changed from InventoryItem to Product
 import { PlusCircle, Loader2 } from "lucide-react";
 import { useUser } from '@/firebase';
-import { getProducts, deleteProduct } from "@/lib/firebase/firestore-client";
+import { getProducts, deleteProduct } from "@/lib/firebase/firestore-client"; // Changed functions
 import { useRouter } from "next/navigation";
 
-export default function InventoryPage() {
+export default function ProductsPage() { // Renamed from InventoryPage to ProductsPage
     const { user, isUserLoading } = useUser();
     const router = useRouter();
     const { toast } = useToast();
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [isAlertOpen, setIsAlertOpen] = useState(false);
-    const [selectedItem, setSelectedItem] = useState<Product | null>(null);
+    const [selectedProduct, setSelectedProduct] = useState<Product | null>(null); // Changed from selectedItem
     const [isDeleting, startDeleteTransition] = useTransition();
 
-    const [items, setItems] = useState<Product[]>([]);
+    const [products, setProducts] = useState<Product[]>([]); // Changed from items
     const [isLoading, setIsLoading] = useState(true);
 
-    const fetchItems = useCallback(async () => {
+    const fetchProducts = useCallback(async () => { // Renamed from fetchItems
         if (!user?.uid) return;
         setIsLoading(true);
         try {
-            const fetchedItems = await getProducts(user.uid);
-            setItems(fetchedItems);
+            const fetchedProducts = await getProducts(user.uid); // Changed from getInventoryItems
+            setProducts(fetchedProducts);
         } catch (error) {
-            console.error("Error fetching inventory:", error);
+            console.error("Error fetching products:", error);
             if (!(error instanceof Error && error.name === 'FirebaseError')) {
               toast({
                   title: "Error",
-                  description: "Could not fetch inventory items.",
+                  description: "Could not fetch products.",
                   variant: "destructive"
               });
             }
@@ -58,40 +57,40 @@ export default function InventoryPage() {
     useEffect(() => {
         if (!isUserLoading) {
             if (user) {
-                fetchItems();
+                fetchProducts();
             } else {
                 router.push('/login');
             }
         }
-    }, [user, isUserLoading, fetchItems, router]);
+    }, [user, isUserLoading, fetchProducts, router]);
 
 
-    const handleEdit = useCallback((item: Product) => {
-        setSelectedItem(item);
+    const handleEdit = useCallback((product: Product) => {
+        setSelectedProduct(product);
         setIsFormOpen(true);
     }, []);
 
-    const handleDelete = useCallback((item: Product) => {
-        setSelectedItem(item);
+    const handleDelete = useCallback((product: Product) => {
+        setSelectedProduct(product);
         setIsAlertOpen(true);
     }, []);
 
     const confirmDelete = () => {
-        if (!user || !selectedItem) return;
+        if (!user || !selectedProduct) return;
 
         startDeleteTransition(async () => {
-            deleteProduct(user.uid, selectedItem.id);
+            deleteProduct(user.uid, selectedProduct.id); // Changed from deleteInventoryItem
             toast({ title: "Success", description: "Product deletion initiated." });
-            await fetchItems(); // Re-fetch items optimistically
+            await fetchProducts(); // Re-fetch products
             setIsAlertOpen(false);
-            setSelectedItem(null);
+            setSelectedProduct(null);
         });
     };
 
     const columns = useMemo(() => getColumns(handleEdit, handleDelete), [handleEdit, handleDelete]);
 
     const onFormSuccess = async () => {
-        await fetchItems();
+        await fetchProducts();
     }
 
     if (isLoading || isUserLoading) {
@@ -106,21 +105,21 @@ export default function InventoryPage() {
         <div className="flex flex-col gap-8">
             <div className="flex items-center justify-between">
                 <div>
-                    <h1 className="text-3xl font-bold font-headline">Inventory</h1>
+                    <h1 className="text-3xl font-bold font-headline">Products</h1>
                     <p className="text-muted-foreground">Manage your product templates.</p>
                 </div>
-                <Button onClick={() => { setSelectedItem(null); setIsFormOpen(true); }} className="bg-accent hover:bg-accent/90">
+                <Button onClick={() => { setSelectedProduct(null); setIsFormOpen(true); }} className="bg-accent hover:bg-accent/90">
                     <PlusCircle className="mr-2 h-4 w-4" />
                     Add Product
                 </Button>
             </div>
             
-            <DataTable columns={columns} data={items} />
+            <DataTable columns={columns} data={products} />
 
-            <ItemForm 
+            <ProductForm 
                 isOpen={isFormOpen}
                 setIsOpen={setIsFormOpen}
-                item={selectedItem}
+                product={selectedProduct}
                 onFormSuccess={onFormSuccess}
             />
 
@@ -129,7 +128,8 @@ export default function InventoryPage() {
                 <AlertDialogHeader>
                     <AlertDialogTitle>Are you sure?</AlertDialogTitle>
                     <AlertDialogDescription>
-                    This will permanently delete the product "{selectedItem?.name}" and all its associated batches. This action cannot be undone.
+                    This action cannot be undone. This will permanently delete the product
+                    "{selectedProduct?.name}" and all its associated batches.
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
