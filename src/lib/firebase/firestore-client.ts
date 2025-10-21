@@ -269,7 +269,7 @@ export const getDashboardStats = async (userId: string) => {
     let nearExpiryBatches = 0;
     
     batches.forEach((batch) => {
-        if (!batch || !batch.expirationDate) return;
+        if (!batch || !batch.expirationDate || batch.quantity === 0) return;
         const expDate = batch.expirationDate as Date;
         if (expDate < now) {
             expiredBatches++;
@@ -289,7 +289,7 @@ export const getDashboardStats = async (userId: string) => {
       'An unexpected error occurred while calculating dashboard stats:',
       error
     );
-    return { totalProducts: 0, expiredBatches: 0, nearExpiryBatches: 0, lowStockProducts: 0 };
+    throw error;
   }
 };
 
@@ -307,7 +307,7 @@ export const getItemsForNotification = async (userId: string) => {
         const expiredItems: Batch[] = [];
 
         batches.forEach(batch => {
-            if (!batch || !batch.expirationDate) return;
+            if (!batch || !batch.expirationDate || batch.quantity === 0) return;
             const expDate = batch.expirationDate as Date;
             if (expDate < now) {
                 expiredItems.push(batch);
@@ -451,7 +451,16 @@ export const getGoodsReceiptById = async (userId: string, receiptId: string): Pr
         if (!docSnap.exists()) {
             return null;
         }
-        return { id: docSnap.id, ...docSnap.data() } as GoodsReceipt;
+        const data = docSnap.data();
+        return { 
+            id: docSnap.id, 
+            ...data,
+            receivedDate: (data.receivedDate as Timestamp).toDate(),
+            items: data.items.map((item: any) => ({
+                ...item,
+                expirationDate: (item.expirationDate as Timestamp).toDate()
+            }))
+        } as GoodsReceipt;
     } catch (serverError) {
         const permissionError = new FirestorePermissionError({
             path: receiptRef.path,
@@ -460,6 +469,20 @@ export const getGoodsReceiptById = async (userId: string, receiptId: string): Pr
         errorEmitter.emit('permission-error', permissionError);
         throw permissionError;
     }
+};
+
+export const deleteGoodsReceipt = (userId: string, receiptId: string) => {
+    const { firestore: db } = initializeFirebase();
+    if (!userId) throw new Error('User ID is required to delete a receipt.');
+    const receiptDocRef = doc(db, `users/${userId}/goodsReceipts`, receiptId);
+    
+    deleteDoc(receiptDocRef).catch((serverError) => {
+        const permissionError = new FirestorePermissionError({
+            path: receiptDocRef.path,
+            operation: 'delete',
+        });
+        errorEmitter.emit('permission-error', permissionError);
+    });
 };
 
 
@@ -500,7 +523,7 @@ export const processGoodsReceipt = async (userId: string, receiptData: GoodsRece
             // 1. Find or create product
             if (item.isNewProduct || !productId) {
                 const q = query(productsColRef, where("name", "==", item.productName));
-                const existingProductSnapshot = await getDocs(q); // Use getDocs inside transaction
+                const existingProductSnapshot = await getDocs(q);
                 
                 if (!existingProductSnapshot.empty) {
                     productId = existingProductSnapshot.docs[0].id;

@@ -1,10 +1,10 @@
 
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useTransition } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useUser } from '@/firebase';
-import { getGoodsReceiptById } from '@/lib/firebase/firestore-client';
+import { getGoodsReceiptById, deleteGoodsReceipt } from '@/lib/firebase/firestore-client';
 import { exportSingleGoodsReceiptToPDF } from '@/lib/pdf-export';
 import type { GoodsReceipt, GoodsReceiptItemSnapshot } from '@/lib/types';
 
@@ -13,8 +13,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/hooks/use-toast';
-import { Loader2, ArrowLeft, Download } from 'lucide-react';
+import { Loader2, ArrowLeft, Download, Trash2 } from 'lucide-react';
 import { format } from 'date-fns';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 export default function GoodsReceiptDetailPage() {
     const { user, isUserLoading } = useUser();
@@ -24,6 +34,8 @@ export default function GoodsReceiptDetailPage() {
 
     const [receipt, setReceipt] = useState<GoodsReceipt | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [isAlertOpen, setIsAlertOpen] = useState(false);
+    const [isDeleting, startDeleteTransition] = useTransition();
 
     useEffect(() => {
         if (user?.uid && receiptId) {
@@ -58,6 +70,20 @@ export default function GoodsReceiptDetailPage() {
         toast({ title: 'Generating PDF...', description: 'Your PDF will be downloaded shortly.' });
         exportSingleGoodsReceiptToPDF(receipt);
     }
+
+    const handleDeleteReceipt = () => {
+        if (!user?.uid || !receiptId) return;
+
+        startDeleteTransition(() => {
+            deleteGoodsReceipt(user.uid, receiptId);
+            toast({
+                title: "Varemottak slettet",
+                description: "Vær oppmerksom på at dette kun sletter historikkloggen, ikke batchene som ble opprettet.",
+            });
+            setIsAlertOpen(false);
+            router.push('/goods-receipt');
+        });
+    }
     
     if (isUserLoading || isLoading) {
         return (
@@ -83,62 +109,88 @@ export default function GoodsReceiptDetailPage() {
         );
     }
 
-    const receivedDate = receipt.receivedDate.toDate();
+    const receivedDate = receipt.receivedDate instanceof Date ? receipt.receivedDate : receipt.receivedDate.toDate();
 
     return (
-        <div className="flex flex-col gap-8">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="flex items-center gap-4">
-                    <Button variant="outline" size="icon" onClick={() => router.push('/goods-receipt')}>
-                        <ArrowLeft className="h-4 w-4" />
-                    </Button>
-                    <div>
-                        <h1 className="text-3xl font-bold font-headline">Varemottak Detaljer</h1>
-                        <p className="text-muted-foreground">
-                            Mottatt {format(receivedDate, "dd.MM.yyyy")}
-                            {receipt.supplierName && ` fra ${receipt.supplierName}`}
-                        </p>
+        <>
+            <div className="flex flex-col gap-8">
+                <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                    <div className="flex items-center gap-4">
+                        <Button variant="outline" size="icon" onClick={() => router.push('/goods-receipt')}>
+                            <ArrowLeft className="h-4 w-4" />
+                        </Button>
+                        <div>
+                            <h1 className="text-3xl font-bold font-headline">Varemottak Detaljer</h1>
+                            <p className="text-muted-foreground">
+                                Mottatt {format(receivedDate, "dd.MM.yyyy")}
+                                {receipt.supplierName && ` fra ${receipt.supplierName}`}
+                            </p>
+                        </div>
+                    </div>
+                    <div className="flex gap-2">
+                        <Button onClick={handlePdfExport}>
+                            <Download className="mr-2 h-4 w-4" />
+                            Eksporter til PDF
+                        </Button>
+                        <Button variant="destructive" onClick={() => setIsAlertOpen(true)}>
+                            <Trash2 className="mr-2 h-4 w-4" />
+                            Slett
+                        </Button>
                     </div>
                 </div>
-                 <Button onClick={handlePdfExport}>
-                    <Download className="mr-2 h-4 w-4" />
-                    Eksporter til PDF
-                </Button>
+
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Mottatte varer</CardTitle>
+                        <CardDescription>
+                            Totalt {receipt.totalItems} produktlinjer med en total kvantitet på {receipt.totalQuantity}.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <div className="border rounded-md">
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>Produktnavn</TableHead>
+                                        <TableHead className="text-right">Kvantitet</TableHead>
+                                        <TableHead className="text-right">Utløpsdato</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {receipt.items.map((item: GoodsReceiptItemSnapshot, index) => (
+                                        <TableRow key={index}>
+                                            <TableCell className="font-medium">{item.productName}</TableCell>
+                                            <TableCell className="text-right">{item.quantity}</TableCell>
+                                            <TableCell className="text-right">
+                                                {format(item.expirationDate instanceof Date ? item.expirationDate : item.expirationDate.toDate(), "dd.MM.yyyy")}
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </div>
+                    </CardContent>
+                </Card>
             </div>
 
-            <Card>
-                <CardHeader>
-                    <CardTitle>Mottatte varer</CardTitle>
-                    <CardDescription>
-                        Totalt {receipt.totalItems} produktlinjer med en total kvantitet på {receipt.totalQuantity}.
-                    </CardDescription>
-                </CardHeader>
-                <CardContent>
-                    <div className="border rounded-md">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Produktnavn</TableHead>
-                                    <TableHead className="text-right">Kvantitet</TableHead>
-                                    <TableHead className="text-right">Utløpsdato</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {receipt.items.map((item: GoodsReceiptItemSnapshot, index) => (
-                                    <TableRow key={index}>
-                                        <TableCell className="font-medium">{item.productName}</TableCell>
-                                        <TableCell className="text-right">{item.quantity}</TableCell>
-                                        <TableCell className="text-right">
-                                            {format(item.expirationDate.toDate(), "dd.MM.yyyy")}
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
-                    </div>
-                </CardContent>
-            </Card>
-        </div>
+            <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
+                <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>Er du sikker?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                        Vil du slette dette varemottaket? Denne handlingen sletter kun den historiske loggen, og vil **ikke** slette eller endre batchene som ble opprettet. Handlingen kan ikke angres.
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel>Avbryt</AlertDialogCancel>
+                    <AlertDialogAction onClick={handleDeleteReceipt} disabled={isDeleting} className="bg-destructive hover:bg-destructive/90">
+                        {isDeleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        Slett
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+        </>
     );
 }
 

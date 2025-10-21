@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useForm, useFieldArray } from 'react-hook-form';
+import { useForm, useFieldArray, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useState, useEffect, useTransition } from 'react';
@@ -82,6 +82,11 @@ export function GoodsReceiptForm({ isOpen, setIsOpen, userId, onFormSuccess }: G
     const { fields, append, remove, update } = useFieldArray({
         control: form.control,
         name: "items",
+    });
+
+    const watchedItems = useWatch({
+      control: form.control,
+      name: 'items',
     });
 
     useEffect(() => {
@@ -227,7 +232,7 @@ export function GoodsReceiptForm({ isOpen, setIsOpen, userId, onFormSuccess }: G
                                             >
                                                 <Trash2 className="h-4 w-4" />
                                             </Button>
-                                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
                                                 <FormField
                                                     control={form.control}
                                                     name={`items.${index}.productName`}
@@ -260,7 +265,7 @@ export function GoodsReceiptForm({ isOpen, setIsOpen, userId, onFormSuccess }: G
                                                     )}
                                                 />
 
-                                                {form.watch(`items.${index}.isNewProduct`) && (
+                                                {(watchedItems[index]?.isNewProduct ?? field.isNewProduct) && (
                                                     <FormField
                                                         control={form.control}
                                                         name={`items.${index}.category`}
