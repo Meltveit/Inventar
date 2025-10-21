@@ -6,7 +6,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useUser } from '@/firebase';
 import { getGoodsReceiptById, deleteGoodsReceipt } from '@/lib/firebase/firestore-client';
 import { exportSingleGoodsReceiptToPDF } from '@/lib/pdf-export';
-import type { GoodsReceipt, GoodsReceiptItemSnapshot, GoodsReceiptFormValues } from '@/lib/types';
+import type { GoodsReceipt, GoodsReceiptItem, GoodsReceiptFormValues } from '@/lib/types';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -68,10 +68,13 @@ export default function GoodsReceiptDetailPage() {
     };
 
     useEffect(() => {
-        if (!isUserLoading) {
+        if (!isUserLoading && user) {
             fetchReceipt();
         }
-    }, [user, receiptId]);
+         if (!isUserLoading && !user) {
+            router.push('/login');
+        }
+    }, [user, isUserLoading, receiptId]);
 
     const handlePdfExport = () => {
         if (!receipt) return;
@@ -82,10 +85,10 @@ export default function GoodsReceiptDetailPage() {
     const handleDeleteReceipt = () => {
         if (!user?.uid || !receiptId) return;
 
-        startDeleteTransition(() => {
+        startDeleteTransition(async () => {
             // Note: This only deletes the history log, not the created batches.
             // A more robust solution would be a cloud function to reverse the receipt.
-            deleteGoodsReceipt(user.uid, receiptId);
+            await deleteGoodsReceipt(user.uid, receiptId);
             toast({
                 title: "Varemottak slettet",
                 description: "Vær oppmerksom på at dette kun sletter historikkloggen, ikke batchene som ble opprettet.",
@@ -103,12 +106,12 @@ export default function GoodsReceiptDetailPage() {
     const getInitialFormValues = (): GoodsReceiptFormValues | undefined => {
         if (!receipt) return undefined;
         return {
-            receivedDate: receipt.receivedDate,
+            receivedDate: receipt.receivedDate instanceof Date ? receipt.receivedDate : receipt.receivedDate.toDate(),
             supplierId: receipt.supplierId,
             items: receipt.items.map(item => ({
                 productName: item.productName,
                 quantity: item.quantity,
-                expirationDate: item.expirationDate,
+                expirationDate: item.expirationDate instanceof Date ? item.expirationDate : item.expirationDate.toDate(),
                 // We need to figure out productId and category based on name
                 // This will be handled inside the form component logic
             })),
@@ -190,7 +193,7 @@ export default function GoodsReceiptDetailPage() {
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {receipt.items.map((item: GoodsReceiptItemSnapshot, index) => (
+                                    {receipt.items.map((item: GoodsReceiptItem, index) => (
                                         <TableRow key={index}>
                                             <TableCell className="font-medium">{item.productName}</TableCell>
                                             <TableCell className="text-right">{item.quantity}</TableCell>
@@ -235,3 +238,5 @@ export default function GoodsReceiptDetailPage() {
         </>
     );
 }
+
+    

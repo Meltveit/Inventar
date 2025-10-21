@@ -84,8 +84,9 @@ export function GoodsReceiptForm({
     
     const form = useForm<GoodsReceiptFormValues>({
         resolver: zodResolver(formSchema),
-        defaultValues: {
+        defaultValues: isEditMode && editModeValues ? editModeValues : {
             receivedDate: new Date(),
+            supplierId: '',
             items: [],
         },
     });
@@ -109,11 +110,6 @@ export function GoodsReceiptForm({
 
                     // If in edit mode, populate the form
                     if (isEditMode && editModeValues) {
-                        form.reset({
-                            receivedDate: editModeValues.receivedDate,
-                            supplierId: editModeValues.supplierId,
-                        });
-                        
                         const itemsWithFullData = editModeValues.items.map(item => {
                             const product = fetchedProducts.find(p => p.name.toLowerCase() === item.productName.toLowerCase());
                             return {
@@ -123,17 +119,22 @@ export function GoodsReceiptForm({
                                 isNewProduct: !product,
                             };
                         });
-                        replace(itemsWithFullData);
+                        form.reset({
+                            receivedDate: editModeValues.receivedDate,
+                            supplierId: editModeValues.supplierId,
+                            items: itemsWithFullData
+                        });
                     } else {
                         // Reset form for new entry
                         form.reset({
                             receivedDate: new Date(),
+                            supplierId: '',
                             items: [],
                         });
                     }
                 });
         }
-    }, [userId, isOpen, isEditMode, editModeValues, form, replace]);
+    }, [userId, isOpen, isEditMode, editModeValues, form]);
 
     const handleProductSelect = (index: number, productId: string) => {
         const product = products.find(p => p.id === productId);
@@ -253,7 +254,7 @@ export function GoodsReceiptForm({
                                                         )}
                                                         >
                                                         {field.value ? (
-                                                            format(field.value, "PPP")
+                                                            format(new Date(field.value), "PPP")
                                                         ) : (
                                                             <span>Velg en dato</span>
                                                         )}
@@ -285,7 +286,9 @@ export function GoodsReceiptForm({
                                 <h3 className="text-lg font-semibold mb-2">Varer</h3>
                                 <div className="space-y-4">
                                     {fields.map((field, index) => {
-                                        const currentItem = watchedItems[index];
+                                        const currentItem = watchedItems ? watchedItems[index] : null;
+                                        if (!currentItem) return null; // Add this guard clause
+
                                         const isNewProduct = currentItem?.isNewProduct ?? false;
 
                                         return (
@@ -378,7 +381,7 @@ export function GoodsReceiptForm({
                                                                 )}
                                                                 >
                                                                 {field.value ? (
-                                                                    format(field.value, "PPP")
+                                                                    format(new Date(field.value), "PPP")
                                                                 ) : (
                                                                     <span>Velg en dato</span>
                                                                 )}
@@ -431,3 +434,5 @@ export function GoodsReceiptForm({
         </Sheet>
     );
 }
+
+    
