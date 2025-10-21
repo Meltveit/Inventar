@@ -19,6 +19,7 @@ import {
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -100,7 +101,7 @@ export function GoodsReceiptForm({ isOpen, setIsOpen, userId, onFormSuccess }: G
         const product = products.find(p => p.id === productId);
         if (product) {
             update(index, {
-                ...fields[index],
+                ...watchedItems[index],
                 productId: product.id,
                 productName: product.name,
                 category: product.category,
@@ -132,9 +133,34 @@ export function GoodsReceiptForm({ isOpen, setIsOpen, userId, onFormSuccess }: G
         });
     }
 
+    const handleProductNameChange = (e: React.ChangeEvent<HTMLInputElement>, index: number) => {
+        const newName = e.target.value;
+        form.setValue(`items.${index}.productName`, newName);
+
+        const existingProduct = products.find(p => p.name.toLowerCase() === newName.toLowerCase());
+        if (existingProduct) {
+             update(index, {
+                ...watchedItems[index],
+                productName: newName,
+                productId: existingProduct.id,
+                category: existingProduct.category,
+                isNewProduct: false,
+            });
+        } else {
+             update(index, {
+                ...watchedItems[index],
+                productName: newName,
+                productId: undefined,
+                category: '',
+                isNewProduct: true,
+            });
+        }
+    }
+
+
     return (
         <Sheet open={isOpen} onOpenChange={setIsOpen}>
-            <SheetContent className="sm:max-w-2xl">
+            <SheetContent className="sm:max-w-3xl">
                 <Form {...form}>
                     <form onSubmit={form.handleSubmit(onSubmit)} className="flex h-full flex-col">
                         <SheetHeader>
@@ -221,7 +247,11 @@ export function GoodsReceiptForm({ isOpen, setIsOpen, userId, onFormSuccess }: G
                             <div>
                                 <h3 className="text-lg font-semibold mb-2">Varer</h3>
                                 <div className="space-y-4">
-                                    {fields.map((field, index) => (
+                                    {fields.map((field, index) => {
+                                        const currentItem = watchedItems[index];
+                                        const isNewProduct = currentItem?.isNewProduct ?? field.isNewProduct;
+
+                                        return (
                                         <Card key={field.id} className="relative p-4">
                                             <Button
                                                 type="button"
@@ -237,10 +267,10 @@ export function GoodsReceiptForm({ isOpen, setIsOpen, userId, onFormSuccess }: G
                                                     control={form.control}
                                                     name={`items.${index}.productName`}
                                                     render={({ field: nameField }) => (
-                                                        <FormItem className="md:col-span-2 lg:col-span-1">
+                                                        <FormItem className="lg:col-span-1">
                                                             <FormLabel>Produkt</FormLabel>
-                                                            <div className="flex gap-2">
-                                                                <Select onValueChange={(value) => handleProductSelect(index, value)}>
+                                                            <div className="flex flex-col gap-2">
+                                                                <Select onValueChange={(value) => handleProductSelect(index, value)} value={currentItem?.productId || ''}>
                                                                     <SelectTrigger>
                                                                         <SelectValue placeholder="Velg produkt..." />
                                                                     </SelectTrigger>
@@ -250,36 +280,36 @@ export function GoodsReceiptForm({ isOpen, setIsOpen, userId, onFormSuccess }: G
                                                                         ))}
                                                                     </SelectContent>
                                                                 </Select>
+                                                                <Input 
+                                                                    {...nameField}
+                                                                    placeholder="...eller skriv nytt produktnavn"
+                                                                    onChange={(e) => handleProductNameChange(e, index)}
+                                                                />
                                                             </div>
-                                                            <Input 
-                                                                {...nameField}
-                                                                placeholder="...eller skriv nytt produktnavn"
-                                                                onChange={(e) => {
-                                                                    nameField.onChange(e.target.value);
-                                                                    update(index, { ...fields[index], isNewProduct: true, productId: undefined });
-                                                                }}
-                                                                className="mt-2"
-                                                            />
                                                             <FormMessage />
                                                         </FormItem>
                                                     )}
                                                 />
-
-                                                {(watchedItems[index]?.isNewProduct ?? field.isNewProduct) && (
-                                                    <FormField
-                                                        control={form.control}
-                                                        name={`items.${index}.category`}
-                                                        render={({ field }) => (
-                                                            <FormItem>
-                                                                <FormLabel>Kategori (nytt produkt)</FormLabel>
+                                                
+                                                <FormItem>
+                                                    <FormLabel>Kategori</FormLabel>
+                                                    {isNewProduct ? (
+                                                        <FormField
+                                                            control={form.control}
+                                                            name={`items.${index}.category`}
+                                                            render={({ field }) => (
                                                                 <FormControl>
                                                                     <Input placeholder="f.eks. Frukt" {...field} />
                                                                 </FormControl>
-                                                                <FormMessage />
-                                                            </FormItem>
-                                                        )}
-                                                    />
-                                                )}
+                                                            )}
+                                                        />
+                                                    ) : (
+                                                        <div className="h-10 px-3 py-2 text-sm text-muted-foreground border rounded-md bg-muted">
+                                                            {currentItem?.category || '...'}
+                                                        </div>
+                                                    )}
+                                                    <FormMessage />
+                                                </FormItem>
 
                                                 <FormField
                                                     control={form.control}
@@ -334,14 +364,14 @@ export function GoodsReceiptForm({ isOpen, setIsOpen, userId, onFormSuccess }: G
                                                 />
                                             </div>
                                         </Card>
-                                    ))}
+                                    )})}
                                 </div>
                                 <FormMessage>{form.formState.errors.items?.message}</FormMessage>
                                 <Button
                                     type="button"
                                     variant="outline"
                                     className="mt-4"
-                                    onClick={() => append({ productName: '', quantity: 1, expirationDate: new Date(), isNewProduct: true })}
+                                    onClick={() => append({ productName: '', quantity: 1, expirationDate: new Date(), isNewProduct: true, category: '' })}
                                 >
                                     <PlusCircle className="mr-2 h-4 w-4" />
                                     Legg til produkt
