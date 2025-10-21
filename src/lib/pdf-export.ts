@@ -9,6 +9,19 @@ interface jsPDFWithAutoTable extends jsPDF {
   autoTable: (options: any) => jsPDF;
 }
 
+const ensureDate = (date: any): Date => {
+  if (date instanceof Date) {
+    return date;
+  }
+  // If it has a toDate method (like a Firestore Timestamp), use it
+  if (date && typeof date.toDate === 'function') {
+    return date.toDate();
+  }
+  // Fallback for unexpected types, though this shouldn't happen with proper typing
+  return new Date();
+};
+
+
 export const exportGoodsReceiptsToPDF = (receipts: GoodsReceiptHistory[]) => {
   const doc = new jsPDF() as jsPDFWithAutoTable;
 
@@ -23,7 +36,7 @@ export const exportGoodsReceiptsToPDF = (receipts: GoodsReceiptHistory[]) => {
 
   receipts.forEach(receipt => {
     const receiptData = [
-      format(receipt.receivedDate, 'dd.MM.yyyy'),
+      format(ensureDate(receipt.receivedDate), 'dd.MM.yyyy'),
       receipt.supplierName,
       receipt.totalItems,
       receipt.totalQuantity,
@@ -43,7 +56,7 @@ export const exportGoodsReceiptsToPDF = (receipts: GoodsReceiptHistory[]) => {
 
 export const exportSingleGoodsReceiptToPDF = (receipt: GoodsReceipt) => {
   const doc = new jsPDF() as jsPDFWithAutoTable;
-  const receivedDate = receipt.receivedDate.toDate();
+  const receivedDate = ensureDate(receipt.receivedDate);
 
   // Header
   doc.setFontSize(18);
@@ -60,14 +73,15 @@ export const exportSingleGoodsReceiptToPDF = (receipt: GoodsReceipt) => {
 
 
   // Items table
-  const tableColumn = ["Produktnavn", "Kvantitet", "Utløpsdato"];
+  const tableColumn = ["Produktnavn", "Kategori", "Kvantitet", "Utløpsdato"];
   const tableRows: (string | number)[][] = [];
 
   receipt.items.forEach((item: GoodsReceiptItemSnapshot) => {
     const itemData = [
       item.productName,
+      item.category,
       item.quantity,
-      format(item.expirationDate.toDate(), 'dd.MM.yyyy'),
+      format(ensureDate(item.expirationDate), 'dd.MM.yyyy'),
     ];
     tableRows.push(itemData);
   });
