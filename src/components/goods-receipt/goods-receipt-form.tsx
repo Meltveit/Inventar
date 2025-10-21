@@ -64,13 +64,23 @@ type GoodsReceiptFormProps = {
   setIsOpen: (isOpen: boolean) => void;
   userId: string;
   onFormSuccess: () => Promise<void>;
+  editModeValues?: GoodsReceiptFormValues;
+  receiptIdToOverwrite?: string;
 };
 
-export function GoodsReceiptForm({ isOpen, setIsOpen, userId, onFormSuccess }: GoodsReceiptFormProps) {
+export function GoodsReceiptForm({ 
+    isOpen, 
+    setIsOpen, 
+    userId, 
+    onFormSuccess,
+    editModeValues,
+    receiptIdToOverwrite,
+}: GoodsReceiptFormProps) {
     const { toast } = useToast();
     const [isPending, startTransition] = useTransition();
     const [suppliers, setSuppliers] = useState<Supplier[]>([]);
     const [products, setProducts] = useState<Product[]>([]);
+    const isEditMode = !!editModeValues;
     
     const form = useForm<GoodsReceiptFormValues>({
         resolver: zodResolver(formSchema),
@@ -80,7 +90,7 @@ export function GoodsReceiptForm({ isOpen, setIsOpen, userId, onFormSuccess }: G
         },
     });
 
-    const { fields, append, remove, update } = useFieldArray({
+    const { fields, append, remove, update, replace } = useFieldArray({
         control: form.control,
         name: "items",
     });
@@ -91,11 +101,39 @@ export function GoodsReceiptForm({ isOpen, setIsOpen, userId, onFormSuccess }: G
     });
 
     useEffect(() => {
-        if (userId && isOpen) { // Only fetch when the form is opened
-            getSuppliers(userId).then(setSuppliers);
-            getProducts(userId).then(setProducts);
+        if (userId && isOpen) { 
+            Promise.all([getSuppliers(userId), getProducts(userId)])
+                .then(([fetchedSuppliers, fetchedProducts]) => {
+                    setSuppliers(fetchedSuppliers);
+                    setProducts(fetchedProducts);
+
+                    // If in edit mode, populate the form
+                    if (isEditMode && editModeValues) {
+                        form.reset({
+                            receivedDate: editModeValues.receivedDate,
+                            supplierId: editModeValues.supplierId,
+                        });
+                        
+                        const itemsWithFullData = editModeValues.items.map(item => {
+                            const product = fetchedProducts.find(p => p.name.toLowerCase() === item.productName.toLowerCase());
+                            return {
+                                ...item,
+                                productId: product?.id,
+                                category: product?.category,
+                                isNewProduct: !product,
+                            };
+                        });
+                        replace(itemsWithFullData);
+                    } else {
+                        // Reset form for new entry
+                        form.reset({
+                            receivedDate: new Date(),
+                            items: [],
+                        });
+                    }
+                });
         }
-    }, [userId, isOpen]);
+    }, [userId, isOpen, isEditMode, editModeValues, form, replace]);
 
     const handleProductSelect = (index: number, productId: string) => {
         const product = products.find(p => p.id === productId);
@@ -114,19 +152,18 @@ export function GoodsReceiptForm({ isOpen, setIsOpen, userId, onFormSuccess }: G
     const onSubmit = (values: GoodsReceiptFormValues) => {
         startTransition(async () => {
             try {
-                await processGoodsReceipt(userId, values);
+                await processGoodsReceipt(userId, values, receiptIdToOverwrite);
                 toast({
-                    title: "Varemottak registrert!",
-                    description: "Ny historikk og nye batcher har blitt lagt til.",
+                    title: isEditMode ? "Varemottak oppdatert!" : "Varemottak registrert!",
+                    description: "Endringene har blitt lagret.",
                 });
                 await onFormSuccess();
                 setIsOpen(false);
-                form.reset({ receivedDate: new Date(), items: [] });
             } catch (error) {
                  console.error("Error processing goods receipt: ", error);
                  toast({
                     title: "Feil",
-                    description: "Kunne ikke registrere varemottak.",
+                    description: "Kunne ikke lagre varemottak.",
                     variant: "destructive",
                 });
             }
@@ -164,9 +201,9 @@ export function GoodsReceiptForm({ isOpen, setIsOpen, userId, onFormSuccess }: G
                 <Form {...form}>
                     <form onSubmit={form.handleSubmit(onSubmit)} className="flex h-full flex-col">
                         <SheetHeader>
-                            <SheetTitle>Registrer Varemottak</SheetTitle>
+                            <SheetTitle>{isEditMode ? 'Rediger' : 'Registrer'} Varemottak</SheetTitle>
                             <SheetDescription>
-                                Registrer nye varer og batcher i systemet.
+                                {isEditMode ? 'Endre detaljene for dette varemottaket.' : 'Registrer nye varer og batcher i systemet.'}
                             </SheetDescription>
                         </SheetHeader>
                         
@@ -249,7 +286,7 @@ export function GoodsReceiptForm({ isOpen, setIsOpen, userId, onFormSuccess }: G
                                 <div className="space-y-4">
                                     {fields.map((field, index) => {
                                         const currentItem = watchedItems[index];
-                                        const isNewProduct = currentItem?.isNewProduct ?? field.isNewProduct;
+                                        const isNewProduct = currentItem?.isNewProduct ?? false;
 
                                         return (
                                         <Card key={field.id} className="relative p-4">
@@ -292,24 +329,24 @@ export function GoodsReceiptForm({ isOpen, setIsOpen, userId, onFormSuccess }: G
                                                 />
                                                 
                                                 <FormItem>
-                                                    <FormLabel>Kategori</FormLabel>
-                                                    {isNewProduct ? (
-                                                        <FormField
-                                                            control={form.control}
-                                                            name={`items.${index}.category`}
-                                                            render={({ field }) => (
+                                                     <FormLabel>Kategori</FormLabel>
+                                                     {isNewProduct ? (
+                                                         <FormField
+                                                             control={form.control}
+                                                             name={`items.${index}.category`}
+                                                             render={({ field: categoryField }) => (
                                                                 <FormControl>
-                                                                    <Input placeholder="f.eks. Frukt" {...field} />
+                                                                    <Input placeholder="f.eks. Frukt" {...categoryField} />
                                                                 </FormControl>
-                                                            )}
-                                                        />
-                                                    ) : (
-                                                        <div className="h-10 px-3 py-2 text-sm text-muted-foreground border rounded-md bg-muted">
-                                                            {currentItem?.category || '...'}
-                                                        </div>
-                                                    )}
-                                                    <FormMessage />
-                                                </FormItem>
+                                                             )}
+                                                         />
+                                                     ) : (
+                                                         <div className="h-10 px-3 py-2 text-sm text-muted-foreground border rounded-md bg-muted">
+                                                             {currentItem?.category || '...'}
+                                                         </div>
+                                                     )}
+                                                     <FormMessage />
+                                                 </FormItem>
 
                                                 <FormField
                                                     control={form.control}
@@ -385,7 +422,7 @@ export function GoodsReceiptForm({ isOpen, setIsOpen, userId, onFormSuccess }: G
                             </SheetClose>
                             <Button type="submit" disabled={isPending} className="bg-accent hover:bg-accent/90">
                                 {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                                Registrer varemottak
+                                {isEditMode ? 'Lagre endringer' : 'Registrer varemottak'}
                             </Button>
                         </SheetFooter>
                     </form>

@@ -69,7 +69,7 @@ export type GoodsReceiptFormValues = {
 export type GoodsReceiptItemSnapshot = {
   productName: string;
   quantity: number;
-  expirationDate: Timestamp;
+  expirationDate: Date | Timestamp;
 }
 
 // Type for the stored GoodsReceipt document
@@ -78,7 +78,7 @@ export type GoodsReceipt = {
   userId: string;
   supplierId?: string;
   supplierName?: string; // Denormalized for display
-  receivedDate: Timestamp;
+  receivedDate: Date | Timestamp;
   totalItems: number;
   totalQuantity: number;
   items: GoodsReceiptItemSnapshot[]; // A copy of the items for history

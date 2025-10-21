@@ -6,14 +6,14 @@ import { useParams, useRouter } from 'next/navigation';
 import { useUser } from '@/firebase';
 import { getGoodsReceiptById, deleteGoodsReceipt } from '@/lib/firebase/firestore-client';
 import { exportSingleGoodsReceiptToPDF } from '@/lib/pdf-export';
-import type { GoodsReceipt, GoodsReceiptItemSnapshot } from '@/lib/types';
+import type { GoodsReceipt, GoodsReceiptItemSnapshot, GoodsReceiptFormValues } from '@/lib/types';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/hooks/use-toast';
-import { Loader2, ArrowLeft, Download, Trash2 } from 'lucide-react';
+import { Loader2, ArrowLeft, Download, Trash2, Pencil } from 'lucide-react';
 import { format } from 'date-fns';
 import {
   AlertDialog,
@@ -25,6 +25,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { GoodsReceiptForm } from '@/components/goods-receipt/goods-receipt-form';
 
 export default function GoodsReceiptDetailPage() {
     const { user, isUserLoading } = useUser();
@@ -36,34 +37,41 @@ export default function GoodsReceiptDetailPage() {
     const [isLoading, setIsLoading] = useState(true);
     const [isAlertOpen, setIsAlertOpen] = useState(false);
     const [isDeleting, startDeleteTransition] = useTransition();
+    const [isFormOpen, setIsFormOpen] = useState(false);
 
-    useEffect(() => {
+    const fetchReceipt = async () => {
         if (user?.uid && receiptId) {
             setIsLoading(true);
-            getGoodsReceiptById(user.uid, receiptId)
-                .then(data => {
-                    if (data) {
-                        setReceipt(data);
-                    } else {
-                        toast({
-                            title: "Not Found",
-                            description: "The requested goods receipt could not be found.",
-                            variant: "destructive"
-                        });
-                        router.push('/goods-receipt');
-                    }
-                })
-                .catch(error => {
-                    console.error("Error fetching receipt details:", error);
+            try {
+                const data = await getGoodsReceiptById(user.uid, receiptId);
+                if (data) {
+                    setReceipt(data);
+                } else {
                     toast({
-                        title: "Error",
-                        description: "Failed to fetch receipt details.",
+                        title: "Not Found",
+                        description: "The requested goods receipt could not be found.",
                         variant: "destructive"
                     });
-                })
-                .finally(() => setIsLoading(false));
+                    router.push('/goods-receipt');
+                }
+            } catch (error) {
+                console.error("Error fetching receipt details:", error);
+                toast({
+                    title: "Error",
+                    description: "Failed to fetch receipt details.",
+                    variant: "destructive"
+                });
+            } finally {
+                setIsLoading(false);
+            }
         }
-    }, [user, receiptId, router]);
+    };
+
+    useEffect(() => {
+        if (!isUserLoading) {
+            fetchReceipt();
+        }
+    }, [user, receiptId]);
 
     const handlePdfExport = () => {
         if (!receipt) return;
@@ -75,6 +83,8 @@ export default function GoodsReceiptDetailPage() {
         if (!user?.uid || !receiptId) return;
 
         startDeleteTransition(() => {
+            // Note: This only deletes the history log, not the created batches.
+            // A more robust solution would be a cloud function to reverse the receipt.
             deleteGoodsReceipt(user.uid, receiptId);
             toast({
                 title: "Varemottak slettet",
@@ -83,6 +93,26 @@ export default function GoodsReceiptDetailPage() {
             setIsAlertOpen(false);
             router.push('/goods-receipt');
         });
+    }
+
+    const handleFormSuccess = async () => {
+        // After editing, we want to go back to the main list
+        router.push('/goods-receipt');
+    }
+
+    const getInitialFormValues = (): GoodsReceiptFormValues | undefined => {
+        if (!receipt) return undefined;
+        return {
+            receivedDate: receipt.receivedDate,
+            supplierId: receipt.supplierId,
+            items: receipt.items.map(item => ({
+                productName: item.productName,
+                quantity: item.quantity,
+                expirationDate: item.expirationDate,
+                // We need to figure out productId and category based on name
+                // This will be handled inside the form component logic
+            })),
+        };
     }
     
     if (isUserLoading || isLoading) {
@@ -100,11 +130,10 @@ export default function GoodsReceiptDetailPage() {
         )
     }
 
-    if (!receipt) {
-        // This case is mostly handled by the redirect, but as a fallback
+    if (!receipt || !user) {
         return (
             <div className="flex h-full items-center justify-center">
-                <p>Receipt not found.</p>
+                <p>Receipt not found or you do not have permission to view it.</p>
             </div>
         );
     }
@@ -128,6 +157,10 @@ export default function GoodsReceiptDetailPage() {
                         </div>
                     </div>
                     <div className="flex gap-2">
+                         <Button variant="outline" onClick={() => setIsFormOpen(true)}>
+                            <Pencil className="mr-2 h-4 w-4" />
+                            Rediger
+                        </Button>
                         <Button onClick={handlePdfExport}>
                             <Download className="mr-2 h-4 w-4" />
                             Eksporter til PDF
@@ -190,7 +223,15 @@ export default function GoodsReceiptDetailPage() {
                 </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
+            
+            <GoodsReceiptForm
+                isOpen={isFormOpen}
+                setIsOpen={setIsFormOpen}
+                userId={user.uid}
+                onFormSuccess={handleFormSuccess}
+                editModeValues={getInitialFormValues()}
+                receiptIdToOverwrite={receipt.id}
+            />
         </>
     );
 }
-
